@@ -1,0 +1,10 @@
+# Node / Wrangler
+node_modules/
+.wrangler/
+
+# Rust
+target/
+
+# Local secrets
+.dev.vars
+.env

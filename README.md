@@ -2,7 +2,7 @@
 
 > A full-stack web application for a wholesale distributor, letting customers browse the product catalog, check real-time stock, and place orders with role-based pricing. Built with **Rust**, **Dioxus**, and **Cloudflare's** serverless platform.
 
-![Status](https://img.shields.io/badge/status-in%20design-yellow)
+![Status](https://img.shields.io/badge/status-in%20development-yellow)
 ![Rust](https://img.shields.io/badge/language-Rust-orange?logo=rust)
 ![Dioxus](https://img.shields.io/badge/frontend-Dioxus-blue)
 ![Cloudflare](https://img.shields.io/badge/platform-Cloudflare-F38020?logo=cloudflare)
@@ -17,6 +17,7 @@
 - [Architecture](#architecture)
 - [Order Lifecycle](#order-lifecycle)
 - [Data Model](#data-model)
+- [Getting Started (Local)](#getting-started-local)
 - [Tech Stack](#tech-stack)
 - [Roadmap](#roadmap)
 - [About](#about)
@@ -141,42 +142,90 @@ stateDiagram-v2
 
 ## Data Model
 
+The schema lives in [`migrations/`](migrations) and is documented in [`db/README.md`](db/README.md).
+
 ```mermaid
 erDiagram
-    USER ||--o{ ORDER : places
-    USER ||--o| CART : owns
-    CART ||--o{ CART_ITEM : contains
-    ORDER ||--o{ ORDER_ITEM : contains
-    ITEM ||--o{ CART_ITEM : "added as"
-    ITEM ||--o{ ORDER_ITEM : "ordered as"
+    USERS ||--o{ ORDERS : places
+    USERS ||--o{ CART_ITEMS : "has in cart"
+    ORDERS ||--|{ ORDER_ITEMS : contains
+    ITEMS ||--o{ CART_ITEMS : "added as"
+    ITEMS ||--o{ ORDER_ITEMS : "ordered as"
+    ITEMS ||--|{ ITEM_PRICES : "priced per tier"
+    CATEGORIES ||--o{ ITEMS : groups
+    SUPPLIERS ||--o{ ITEMS : supplies
 
-    USER {
+    USERS {
         int id PK
-        string username
-        string password_hash
-        string first_name
-        string last_name
-        string address
-        date birthday
-        string role "admin-only visibility"
+        text username UK
+        text password_hash
+        text first_name
+        text last_name
+        text address
+        text birthday
+        text role "retail | hardware_store | corporate | admin"
     }
-    ITEM {
+    ITEMS {
         int id PK
-        string name "used by search"
-        string description
-        string image_url
-        decimal price
+        text sku UK "used by Excel bulk upload"
+        text name "used by search"
+        text description
+        text image_key
         int stock
-        string tag "category"
-        int distributor_id
+        int category_id FK
+        int supplier_id FK
+        int is_active "soft delete"
     }
-    ORDER {
+    ITEM_PRICES {
+        int item_id PK, FK
+        text tier PK "retail | hardware_store | corporate"
+        int price_cents
+    }
+    CART_ITEMS {
+        int user_id PK, FK
+        int item_id PK, FK
+        int quantity
+    }
+    ORDERS {
         int id PK
         int user_id FK
-        string status
-        datetime created_at
+        text status
+        int total_cents
+        text created_at
+    }
+    ORDER_ITEMS {
+        int order_id PK, FK
+        int item_id PK, FK
+        int quantity
+        int unit_price_cents "price snapshot"
+    }
+    CATEGORIES {
+        int id PK
+        text name UK
+    }
+    SUPPLIERS {
+        int id PK
+        text name UK
+        text contact
     }
 ```
+
+---
+
+## Getting Started (Local)
+
+Requirements: [Node.js](https://nodejs.org/) 18+ (for Wrangler) and [Rust](https://rustup.rs/).
+
+```bash
+git clone https://github.com/SergioHor/5Hs-distributor.git
+cd 5Hs-distributor
+npm install          # installs Wrangler, Cloudflare's CLI
+npm run db:migrate   # create the local D1 database schema
+npm run db:seed      # load sample data
+npm run db:query -- "SELECT sku, name, stock FROM items"
+```
+
+No Cloudflare account is needed for local development. See [`db/README.md`](db/README.md) for details.
 
 ---
 
@@ -196,7 +245,7 @@ erDiagram
 
 - [x] Requirements gathering & role definitions
 - [x] Architecture & database design
-- [ ] Database schema & migrations
+- [x] Database schema & migrations
 - [ ] Authentication & role-based access control
 - [ ] Product catalog & search
 - [ ] Persistent shopping cart

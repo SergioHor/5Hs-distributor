@@ -1,0 +1,12 @@
+name = "distributor-api"
+compatibility_date = "2026-11-01"
+
+# Cloudflare D1 (SQL database), free tier.
+# Local development uses a SQLite file under .wrangler/ and needs no Cloudflare account.
+[[d1_databases]]
+binding = "DB"
+database_name = "distributor-db"
+# Placeholder: replace with the id printed by `npx wrangler d1 create distributor-db`
+# when the remote database is created (see db/README.md).
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"

@@ -1,0 +1,16 @@
+{
+  "name": "5hs-distributor",
+  "version": "0.1.0",
+  "private": true,
+  "description": "B2B catalog and ordering platform for a distributor (Rust, Dioxus, Cloudflare Workers, D1).",
+  "scripts": {
+    "db:migrate": "wrangler d1 migrations apply distributor-db --local",
+    "db:seed": "wrangler d1 execute distributor-db --local --file=db/seed.sql",
+    "db:reset": "rm -rf .wrangler/state/v3/d1 && npm run db:migrate && npm run db:seed",
+    "db:query": "wrangler d1 execute distributor-db --local --command",
+    "db:migrations:list": "wrangler d1 migrations list distributor-db --local"
+  },
+  "devDependencies": {
+    "wrangler": "^4.171.0"
+  }
+}
