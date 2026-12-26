@@ -310,16 +310,27 @@ No Cloudflare account is needed for local development. See [`db/README.md`](db/R
 
 ## Roadmap
 
+**Done**
+
 - [x] Requirements gathering & role definitions
 - [x] Architecture & database design
 - [x] Database schema & migrations
 - [x] Authentication & role-based access control
+  - [x] Sign-in and sign-up pages, and sign-out
+  - [x] Role permissions, and an admin API to manage users
 - [x] Product catalog & search
+  - [x] Search, category filter and prices per role
+  - [x] Catalog and product pages, with photos
+
+**To do**
+
+- [ ] Import the real product list and photos
 - [ ] Persistent shopping cart
 - [ ] Checkout & order lifecycle tracking
 - [ ] Order history & reorder
 - [ ] Corporate features: Excel bulk upload, repeat last order
 - [ ] Admin dashboard & low-stock alerts
+- [ ] Password reset
 - [ ] Deployment to Cloudflare
 
 ---
