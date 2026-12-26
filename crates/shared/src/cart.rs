@@ -7,6 +7,8 @@
 use serde::{Deserialize, Serialize};
 
 pub const MAX_QUANTITY: i64 = 9_999;
+/// How long a cart must sit unchanged before the customer is reminded of it.
+pub const REMIND_AFTER_SECS: i64 = 30 * 60;
 
 /// Body of both "add" (how many more) and "set" (how many in total).
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -72,11 +74,14 @@ pub struct CartView {
     pub units: i64,
     /// Only lines without a problem count.
     pub total_cents: i64,
+    /// Seconds since the cart last changed, on any computer.
+    pub idle_secs: i64,
 }
 
 impl CartView {
-    pub fn new(lines: Vec<CartLine>) -> Self {
+    pub fn new(lines: Vec<CartLine>, idle_secs: i64) -> Self {
         Self {
+            idle_secs,
             units: lines.iter().map(|l| l.quantity).sum(),
             total_cents: lines
                 .iter()
@@ -85,6 +90,13 @@ impl CartView {
                 .sum(),
             lines,
         }
+    }
+
+    /// Seconds from now until the customer should be reminded; 0 when it is
+    /// already time, `None` when there is nothing in the cart.
+    pub fn remind_in_secs(&self) -> Option<u32> {
+        let left = REMIND_AFTER_SECS - self.idle_secs;
+        (!self.lines.is_empty()).then(|| left.clamp(0, REMIND_AFTER_SECS) as u32)
     }
 
     pub fn quantity_of(&self, item_id: i64) -> i64 {
@@ -125,9 +137,20 @@ mod tests {
 
     #[test]
     fn total_counts_only_buyable_lines() {
-        let cart = CartView::new(vec![line(1, 10, 2, Some(1999)), line(2, 0, 3, Some(500)), line(3, 9, 1, None)]);
+        let cart = CartView::new(vec![line(1, 10, 2, Some(1999)), line(2, 0, 3, Some(500)), line(3, 9, 1, None)], 0);
         assert_eq!((cart.units, cart.total_cents), (6, 3998));
         assert_eq!((cart.quantity_of(2), cart.quantity_of(9)), (3, 0));
+    }
+
+    #[test]
+    fn reminder_time() {
+        let cart = |idle| CartView::new(vec![line(1, 10, 1, Some(100))], idle).remind_in_secs();
+        assert_eq!(cart(0), Some(1800));
+        assert_eq!(cart(1799), Some(1));
+        assert_eq!(cart(1800), Some(0));
+        assert_eq!(cart(999_999), Some(0));
+        assert_eq!(cart(-5), Some(1800));
+        assert_eq!(CartView::new(vec![], 9_999).remind_in_secs(), None);
     }
 
     #[test]

@@ -109,6 +109,12 @@ button.photo-large { cursor: zoom-in; }
 .lightbox img { display: block; width: min(90vw, 60rem); height: 80vh; object-fit: contain; }
 
 /* Cart */
+.reminder {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.4rem 1.25rem;
+  padding: 0.75rem 1.25rem; background: #fdf0c8; border-bottom: 1px solid #c9a227;
+}
+.reminder a { font-weight: 600; color: var(--ink); }
+.reminder button { padding: 0.35rem 0.7rem; background: transparent; border: 1px solid #7a6418; border-radius: 4px; cursor: pointer; }
 .add-to-cart { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
 .card .add-to-cart { padding: 0 0.8rem 0.8rem; }
 .add-to-cart .primary { padding: 0.5rem 0.9rem; }

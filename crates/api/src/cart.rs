@@ -47,19 +47,31 @@ struct LineRow {
     price_cents: Option<i64>,
 }
 
+#[derive(Deserialize)]
+struct Idle {
+    secs: i64,
+}
+
 async fn load(db: &D1Database, shopper: &Shopper) -> ApiResult<CartView> {
-    let rows = db
+    let lines = db
         .prepare(
             "SELECT i.id AS item_id, i.sku, i.name, i.image_key, i.stock, i.is_active, c.quantity, p.price_cents \
              FROM cart_items c JOIN items i ON i.id = c.item_id \
              LEFT JOIN item_prices p ON p.item_id = i.id AND p.tier = ?2 \
              WHERE c.user_id = ?1 ORDER BY c.added_at, i.id",
         )
-        .bind(&[num(shopper.id), JsValue::from_str(shopper.tier.as_str())])?
-        .all()
-        .await?
-        .results::<LineRow>()?;
-    let lines = rows
+        .bind(&[num(shopper.id), JsValue::from_str(shopper.tier.as_str())])?;
+    // Measured by the database, so a wrong clock on the computer has no effect.
+    let idle = db
+        .prepare("SELECT unixepoch('now') - unixepoch(changed_at) AS secs FROM carts WHERE user_id = ?1")
+        .bind(&[num(shopper.id)])?;
+    let results = db.batch(vec![lines, idle]).await?;
+    let [lines, idle] = results.as_slice() else {
+        return Err(ApiErr::Internal("unexpected batch result".into()));
+    };
+    let idle_secs = idle.results::<Idle>()?.first().map_or(0, |i| i.secs);
+    let lines = lines
+        .results::<LineRow>()?
         .into_iter()
         .map(|r| CartLine {
             problem: CartLine::find_problem(r.is_active != 0, r.stock, r.quantity, r.price_cents),
@@ -72,7 +84,7 @@ async fn load(db: &D1Database, shopper: &Shopper) -> ApiResult<CartView> {
             price_cents: r.price_cents,
         })
         .collect();
-    Ok(CartView::new(lines))
+    Ok(CartView::new(lines, idle_secs))
 }
 
 pub async fn get(req: Request, db: &D1Database) -> ApiResult<Response> {

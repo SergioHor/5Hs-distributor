@@ -7,6 +7,8 @@ use distributor_shared::{format, Capability};
 use futures_channel::mpsc::unbounded;
 use futures_util::StreamExt;
 use gloo_events::EventListener;
+use gloo_timers::future::sleep;
+use std::time::Duration;
 
 use crate::account::SignInLink;
 use crate::api::{self, CartAction};
@@ -25,6 +27,11 @@ pub struct Cart {
     /// Goes up when a change starts or the user changes, so that a slower
     /// refresh from before then is thrown away.
     version: Signal<u32>,
+    /// The cart has been unchanged for `REMIND_AFTER_SECS`.
+    idle: Signal<bool>,
+    /// The customer closed the reminder. Lasts until the cart changes or the
+    /// site is opened again.
+    dismissed: Signal<bool>,
 }
 
 impl Cart {
@@ -69,6 +76,7 @@ impl Cart {
         match result {
             Ok(cart) => {
                 self.load_failed.set(false);
+                self.dismissed.set(false);
                 self.view.set(Some(cart));
                 Ok(())
             }
@@ -91,6 +99,8 @@ pub fn use_cart_provider() {
         load_failed: Signal::new(false),
         busy: Signal::new(false),
         version: Signal::new(0),
+        idle: Signal::new(false),
+        dismissed: Signal::new(false),
     });
 
     use_effect(move || {
@@ -98,8 +108,26 @@ pub fn use_cart_provider() {
         cart.version += 1;
         cart.view.set(None);
         cart.load_failed.set(false);
+        cart.dismissed.set(false);
         if allowed {
             spawn(cart.refresh());
+        }
+    });
+
+    // Restarted by every new copy of the cart, so it always counts from the
+    // last change.
+    let mut timer = use_signal(|| None::<dioxus::core::Task>);
+    use_effect(move || {
+        let remind_in = cart.view.read().as_ref().and_then(CartView::remind_in_secs);
+        if let Some(previous) = timer.take() {
+            previous.cancel();
+        }
+        cart.idle.set(remind_in == Some(0));
+        if let Some(secs) = remind_in.filter(|secs| *secs > 0) {
+            timer.set(Some(spawn(async move {
+                sleep(Duration::from_secs(secs.into())).await;
+                cart.idle.set(true);
+            })));
         }
     });
 
@@ -134,6 +162,31 @@ pub fn CartLink() -> Element {
     rsx! {
         Link { to: Route::CartPage {}, class: "cart-link",
             if units > 0 { "Cart ({units})" } else { "Cart" }
+        }
+    }
+}
+
+/// "You still have products in your cart", for a purchase left unfinished.
+///
+/// Browsers do not let a page show its own message while it closes, so this
+/// appears when the customer is next on the site. Ordering will empty the
+/// cart, which ends the reminder by itself.
+#[component]
+pub fn CartReminder() -> Element {
+    let mut cart = use_cart();
+    let on_cart_page = use_route::<Route>() == Route::CartPage {};
+    let products = cart.view.read().as_ref().map_or(0, |view| view.lines.len());
+    let show = products > 0 && (cart.idle)() && !(cart.dismissed)() && !on_cart_page;
+    let what = if products == 1 { "1 product".to_owned() } else { format!("{products} products") };
+    rsx! {
+        div { role: "status",
+            if show {
+                div { class: "reminder",
+                    p { "You still have {what} in your cart. Your purchase is not finished." }
+                    Link { to: Route::CartPage {}, "Go to cart" }
+                    button { r#type: "button", onclick: move |_| cart.dismissed.set(true), "Not now" }
+                }
+            }
         }
     }
 }

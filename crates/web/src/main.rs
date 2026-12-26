@@ -13,7 +13,7 @@ mod ui;
 use dioxus::prelude::*;
 
 use account::{AccountMenu, SignIn, SignUp};
-use cart::CartPage;
+use cart::{CartPage, CartReminder};
 use catalog::Catalog;
 use item::ItemDetails;
 use query::ListQuery;
@@ -66,6 +66,7 @@ fn Shell() -> Element {
                 AccountMenu {}
             }
         }
+        CartReminder {}
         main { Outlet::<Route> {} }
     }
 }

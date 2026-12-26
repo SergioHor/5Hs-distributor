@@ -167,6 +167,7 @@ The cart belongs to the account, so it is the same on every computer. It never e
 Customers only; administrators have no cart. Every request answers with the whole cart.
 
 - **Stock is checked, not reserved.** Nobody can add more than there is, but a product in a cart can still sell out. It then stays in the cart with a notice and is left out of the total.
+- **Reminder:** if the cart sits unchanged for 30 minutes, the site tells the customer they still have products in it, either on the open page or the next time they visit. Browsers do not allow a custom message while a page is closing. Placing the order will empty the cart and so end the reminder.
 - **Prices are today's prices** until the order is placed.
 - **Two computers at once are safe.** Each change checks the stock and saves in a single statement, and an open page refreshes when the customer returns to it.
 
@@ -344,6 +345,7 @@ No Cloudflare account is needed for local development. See [`db/README.md`](db/R
 - [x] Persistent shopping cart
   - [x] Saved in the account and shared between computers
   - [x] Change quantities, remove products, empty the cart
+  - [x] Reminder about an unfinished purchase after 30 minutes
 
 **To do**
 
