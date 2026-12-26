@@ -99,6 +99,19 @@ impl CartView {
         (!self.lines.is_empty()).then(|| left.clamp(0, REMIND_AFTER_SECS) as u32)
     }
 
+    /// Identifies exactly what is being bought: products, quantities and
+    /// prices. The server builds the same text from the database when ordering,
+    /// so a customer can never buy something other than what was on screen.
+    pub fn fingerprint(&self) -> String {
+        let mut lines: Vec<&CartLine> = self.lines.iter().collect();
+        lines.sort_by_key(|l| l.item_id);
+        lines
+            .iter()
+            .map(|l| format!("{}:{}:{}", l.item_id, l.quantity, l.price_cents.map_or("none".to_owned(), |p| p.to_string())))
+            .collect::<Vec<_>>()
+            .join(",")
+    }
+
     pub fn quantity_of(&self, item_id: i64) -> i64 {
         self.lines.iter().find(|l| l.item_id == item_id).map_or(0, |l| l.quantity)
     }
@@ -140,6 +153,13 @@ mod tests {
         let cart = CartView::new(vec![line(1, 10, 2, Some(1999)), line(2, 0, 3, Some(500)), line(3, 9, 1, None)], 0);
         assert_eq!((cart.units, cart.total_cents), (6, 3998));
         assert_eq!((cart.quantity_of(2), cart.quantity_of(9)), (3, 0));
+    }
+
+    #[test]
+    fn fingerprint_ignores_display_order() {
+        let cart = CartView::new(vec![line(10, 9, 1, Some(5)), line(2, 9, 3, Some(700)), line(3, 9, 1, None)], 0);
+        assert_eq!(cart.fingerprint(), "2:3:700,3:1:none,10:1:5");
+        assert_eq!(CartView::default().fingerprint(), "");
     }
 
     #[test]

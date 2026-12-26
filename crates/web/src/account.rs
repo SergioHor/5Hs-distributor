@@ -1,6 +1,7 @@
 //! Sign-in and sign-up forms, and the account area of the header.
 
 use dioxus::prelude::*;
+use distributor_shared::Capability;
 use distributor_shared::dto::{LoginRequest, RegisterRequest};
 use distributor_shared::validation::{ADDRESS_MAX, NAME_MAX, PASSWORD_MAX, PASSWORD_MIN, USERNAME_MAX, USERNAME_MIN};
 
@@ -42,6 +43,9 @@ pub fn AccountMenu() -> Element {
                 },
                 SessionState::SignedIn(user) => rsx! {
                     CartLink {}
+                    if session.can(Capability::ViewOrderHistory) {
+                        Link { to: Route::OrdersPage {}, "Orders" }
+                    }
                     span { class: "account-name", "{user.first_name} {user.last_name}" }
                     if failed() {
                         span { role: "alert", "Could not sign out. Try again." }

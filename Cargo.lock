@@ -1048,6 +1048,7 @@ dependencies = [
  "gloo-events",
  "gloo-net",
  "gloo-timers",
+ "js-sys",
  "serde",
  "url",
  "wasm-bindgen",

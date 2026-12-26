@@ -154,7 +154,7 @@ Handlers for later features guard themselves with one line, for example `auth::r
 
 ## Shopping Cart
 
-The cart belongs to the account, so it is the same on every computer. It never expires: products stay until the customer removes them, empties the cart or (once checkout exists) places the order.
+The cart belongs to the account, so it is the same on every computer. It never expires: products stay until the customer removes them, empties the cart or places the order.
 
 | Endpoint | Purpose |
 |----------|---------|
@@ -167,9 +167,28 @@ The cart belongs to the account, so it is the same on every computer. It never e
 Customers only; administrators have no cart. Every request answers with the whole cart.
 
 - **Stock is checked, not reserved.** Nobody can add more than there is, but a product in a cart can still sell out. It then stays in the cart with a notice and is left out of the total.
-- **Reminder:** if the cart sits unchanged for 30 minutes, the site tells the customer they still have products in it, either on the open page or the next time they visit. Browsers do not allow a custom message while a page is closing. Placing the order will empty the cart and so end the reminder.
+- **Reminder:** if the cart sits unchanged for 30 minutes, the site tells the customer they still have products in it, either on the open page or the next time they visit. Browsers do not allow a custom message while a page is closing. Placing the order empties the cart and so ends the reminder.
 - **Prices are today's prices** until the order is placed.
 - **Two computers at once are safe.** Each change checks the stock and saves in a single statement, and an open page refreshes when the customer returns to it.
+
+---
+
+## Checkout & Orders
+
+"Buy" on the cart page asks for confirmation and places the order. There is no online payment: customers pay when they receive or collect it, as the order lifecycle describes.
+
+| Endpoint | Purpose |
+|----------|---------|
+| `POST /api/orders` | Buy everything in the cart |
+| `GET /api/orders` | The customer's own orders, newest first (up to 100) |
+| `GET /api/orders/:id` | One order with its products and status |
+
+- **All or nothing.** Placing an order records it, takes the products out of stock and empties the cart in one transaction. If anything fails, nothing changes.
+- **Customers buy exactly what they saw.** If a product, quantity, price or the stock changed since the cart was shown, the order is refused and the cart shows what is different.
+- **No double orders.** Each purchase carries a key, so repeating a request after a lost connection returns the first order.
+- **Prices are fixed** in the order. Later price changes do not affect it.
+
+New orders start as Pending Confirmation. Moving them to the next state needs the admin dashboard, which is still to be built.
 
 ---
 
@@ -346,12 +365,15 @@ No Cloudflare account is needed for local development. See [`db/README.md`](db/R
   - [x] Saved in the account and shared between computers
   - [x] Change quantities, remove products, empty the cart
   - [x] Reminder about an unfinished purchase after 30 minutes
+- [x] Checkout
+  - [x] Buy button, which places the order and empties the cart
+  - [x] Order list and order page with its progress
 
 **To do**
 
 - [ ] Import the real product list and photos
-- [ ] Checkout (empties the cart) & order lifecycle tracking
-- [ ] Order history & reorder
+- [ ] Order lifecycle: let administrators confirm orders and move them forward
+- [ ] Reorder from past orders
 - [ ] Corporate features: Excel bulk upload, repeat last order
 - [ ] Admin dashboard & low-stock alerts
 - [ ] Password reset

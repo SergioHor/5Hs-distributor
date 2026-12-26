@@ -3,15 +3,20 @@
 use dioxus::prelude::*;
 use distributor_shared::cart::{CartLine, CartProblem, CartView, MAX_QUANTITY};
 use distributor_shared::catalog::CatalogItem;
+use distributor_shared::order::PlaceOrder;
 use distributor_shared::{format, Capability};
 use futures_channel::mpsc::unbounded;
 use futures_util::StreamExt;
 use gloo_events::EventListener;
+use dioxus::web::WebEventExt;
 use gloo_timers::future::sleep;
 use std::time::Duration;
 
+use wasm_bindgen::JsCast;
+use web_sys::HtmlDialogElement;
+
 use crate::account::SignInLink;
-use crate::api::{self, CartAction};
+use crate::api::{self, CartAction, Failure};
 use crate::session::{use_session, Session, SessionState};
 use crate::ui::{LoadFailed, ProductImage};
 use crate::Route;
@@ -32,6 +37,8 @@ pub struct Cart {
     /// The customer closed the reminder. Lasts until the cart changes or the
     /// site is opened again.
     dismissed: Signal<bool>,
+    /// The order placed last, to thank the customer on its page.
+    just_placed: Signal<Option<i64>>,
 }
 
 impl Cart {
@@ -41,6 +48,42 @@ impl Cart {
 
     pub fn quantity_of(&self, item_id: i64) -> i64 {
         self.view.read().as_ref().map_or(0, |cart| cart.quantity_of(item_id))
+    }
+
+    pub fn just_placed(&self) -> Option<i64> {
+        (self.just_placed)()
+    }
+
+    /// Buys the cart as shown and opens the new order.
+    async fn buy(mut self, order: PlaceOrder) -> Result<(), Failure> {
+        if *self.busy.peek() {
+            return Ok(());
+        }
+        self.busy.set(true);
+        self.version += 1;
+        let mut result = api::place_order(&order).await;
+        if result.as_ref().is_err_and(|e| !e.refused()) {
+            // No clear answer. The key makes it safe to ask again.
+            sleep(Duration::from_secs(1)).await;
+            result = api::place_order(&order).await;
+        }
+        self.busy.set(false);
+        match result {
+            Ok(order) => {
+                self.view.set(Some(CartView::default()));
+                self.just_placed.set(Some(order.summary.id));
+                navigator().replace(Route::OrderPage { id: order.summary.id });
+                Ok(())
+            }
+            Err(e) => {
+                if e.signed_out() {
+                    self.session.signed_out();
+                } else {
+                    self.refresh().await;
+                }
+                Err(e)
+            }
+        }
     }
 
     async fn refresh(mut self) {
@@ -101,6 +144,7 @@ pub fn use_cart_provider() {
         version: Signal::new(0),
         idle: Signal::new(false),
         dismissed: Signal::new(false),
+        just_placed: Signal::new(None),
     });
 
     use_effect(move || {
@@ -267,6 +311,7 @@ pub fn CartPage() -> Element {
             Some(view) if view.lines.is_empty() => rsx! {
                 p { "Your cart is empty." }
                 Link { to: Route::home(), "Browse the catalog" }
+                Link { to: Route::OrdersPage {}, "See your orders" }
             },
             Some(view) => rsx! { Lines { view } },
         },
@@ -292,18 +337,20 @@ fn Lines(view: CartView) -> Element {
         confirming.set(false);
     };
 
+    let total = view.total_cents;
     rsx! {
         ul { class: "cart-lines",
-            for line in view.lines {
+            for line in view.lines.clone() {
                 li { key: "{line.item_id}", Line { line } }
             }
         }
         div { class: "cart-total",
-            p { "Total " strong { {format::price(view.total_cents)} } }
+            p { "Total " strong { {format::price(total)} } }
             if excluded {
                 p { class: "hint", "Products with a notice are not included." }
             }
             p { class: "hint", "Saved in your account. You can continue on another computer. Prices and stock can change until you order." }
+            Buy { view }
         }
         div { class: "cart-empty",
             if confirming() {
@@ -318,6 +365,87 @@ fn Lines(view: CartView) -> Element {
             }
         }
     }
+}
+
+/// The Buy button, and the dialog that confirms the purchase.
+#[component]
+fn Buy(view: CartView) -> Element {
+    let cart = use_cart();
+    let mut dialog = use_signal(|| None::<HtmlDialogElement>);
+    let mut error = use_signal(|| None::<String>);
+    // Kept while the outcome of a try is unknown, so that trying again cannot
+    // place the same order twice.
+    let mut key = use_signal(|| None::<String>);
+    let blocked = view.lines.iter().any(|l| l.problem.is_some());
+    let busy = (cart.busy)();
+    let total = format::price(view.total_cents);
+    let what = match view.lines.len() {
+        1 => "1 product".to_owned(),
+        n => format!("{n} products"),
+    };
+    let fingerprint = view.fingerprint();
+
+    let close = move || {
+        if let Some(d) = dialog() {
+            d.close();
+        }
+    };
+    let confirm = move |_| {
+        let cart_seen = fingerprint.clone();
+        async move {
+            let checkout_key = key.peek().clone().unwrap_or_else(new_key);
+            key.set(Some(checkout_key.clone()));
+            if let Err(e) = cart.buy(PlaceOrder { checkout_key, cart: cart_seen }).await {
+                if e.refused() {
+                    key.set(None);
+                }
+                error.set(Some(e.message));
+                close();
+            }
+        }
+    };
+
+    rsx! {
+        if let Some(message) = error() {
+            p { role: "alert", class: "form-error", "{message}" }
+        }
+        button {
+            r#type: "button",
+            class: "primary buy",
+            disabled: blocked,
+            onclick: move |_| {
+                error.set(None);
+                if let Some(d) = dialog() {
+                    let _ = d.show_modal();
+                }
+            },
+            "Buy"
+        }
+        if blocked {
+            p { class: "hint", "To buy, change or remove the products with a notice." }
+        }
+        dialog {
+            class: "confirm",
+            aria_labelledby: "confirm-title",
+            onmounted: move |event| dialog.set(event.as_web_event().dyn_into().ok()),
+            h2 { id: "confirm-title", "Place this order?" }
+            p { "{what}, {total} in total." }
+            p { "You pay when you receive or collect your order." }
+            div { class: "confirm-actions",
+                button { r#type: "button", onclick: move |_| close(), "Go back" }
+                button { r#type: "button", class: "primary", aria_disabled: busy, onclick: confirm,
+                    if busy { "Placing order" } else { "Place order" }
+                }
+            }
+        }
+    }
+}
+
+fn new_key() -> String {
+    let crypto = web_sys::window().and_then(|w| w.crypto().ok()).expect("browsers have crypto");
+    let mut bytes = [0u8; 16];
+    crypto.get_random_values_with_u8_array(&mut bytes).expect("16 bytes is allowed");
+    distributor_shared::credentials::hex_encode(&bytes)
 }
 
 #[component]

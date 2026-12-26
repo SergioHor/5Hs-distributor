@@ -9,6 +9,7 @@ pub mod cookie;
 pub mod credentials;
 pub mod dto;
 pub mod format;
+pub mod order;
 pub mod role;
 pub mod validation;
 

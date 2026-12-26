@@ -6,6 +6,7 @@ mod api;
 mod cart;
 mod catalog;
 mod item;
+mod orders;
 mod query;
 mod session;
 mod ui;
@@ -16,6 +17,7 @@ use account::{AccountMenu, SignIn, SignUp};
 use cart::{CartPage, CartReminder};
 use catalog::Catalog;
 use item::ItemDetails;
+use orders::{OrderPage, OrdersPage};
 use query::ListQuery;
 
 #[derive(Clone, PartialEq, Routable)]
@@ -28,6 +30,10 @@ pub enum Route {
     ItemDetails { id: i64 },
     #[route("/cart")]
     CartPage {},
+    #[route("/orders")]
+    OrdersPage {},
+    #[route("/orders/:id")]
+    OrderPage { id: i64 },
     #[route("/sign-in")]
     SignIn {},
     #[route("/sign-up")]

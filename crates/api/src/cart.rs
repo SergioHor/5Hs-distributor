@@ -20,18 +20,18 @@ pub enum Change {
     Set,
 }
 
-struct Shopper {
-    id: i64,
-    tier: Tier,
+pub(crate) struct Shopper {
+    pub id: i64,
+    pub tier: Tier,
 }
 
-async fn shopper(req: &Request, db: &D1Database) -> ApiResult<Shopper> {
+pub(crate) async fn shopper(req: &Request, db: &D1Database) -> ApiResult<Shopper> {
     let user: UserView = auth::require(req, db, Capability::UseCart).await?;
     let tier = user.role.price_tier().ok_or(ApiErr::Forbidden)?;
     Ok(Shopper { id: user.id, tier })
 }
 
-fn num(n: i64) -> JsValue {
+pub(crate) fn num(n: i64) -> JsValue {
     JsValue::from_f64(n as f64)
 }
 
@@ -52,7 +52,7 @@ struct Idle {
     secs: i64,
 }
 
-async fn load(db: &D1Database, shopper: &Shopper) -> ApiResult<CartView> {
+pub(crate) async fn load(db: &D1Database, shopper: &Shopper) -> ApiResult<CartView> {
     let lines = db
         .prepare(
             "SELECT i.id AS item_id, i.sku, i.name, i.image_key, i.stock, i.is_active, c.quantity, p.price_cents \

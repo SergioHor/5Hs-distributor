@@ -144,6 +144,30 @@ input[type="number"] { width: 5.5rem; padding: 0.45rem 0.5rem; background: var(-
 .cart-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
 .cart button.danger { background: var(--alert); border-color: var(--alert); color: #fff; }
 
+/* Buying and orders */
+.buy { min-width: 11rem; margin-top: 0.5rem; font-size: 1.1rem; }
+.cart-total .form-error { text-align: left; }
+.confirm { max-width: 26rem; padding: 1.5rem; border: 0; border-radius: 6px; text-align: left; }
+.confirm[open] { display: grid; gap: 0.6rem; }
+.confirm::backdrop { background: rgb(0 0 0 / 0.55); }
+.confirm h2 { font-size: 1.3rem; }
+.confirm-actions { display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 0.6rem; }
+
+.orders { max-width: 60rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.orders > a { justify-self: start; }
+.orders h1 { font-size: 1.6rem; }
+.placed { padding: 0.8rem 1rem; background: #dff1ea; border: 1px solid var(--accent); border-radius: 4px; font-weight: 600; }
+.table-scroll { overflow-x: auto; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 0.7rem 0.9rem; border-top: 1px solid var(--line); text-align: left; vertical-align: top; }
+thead th { border-top: 0; color: var(--muted); font-weight: 600; font-size: 0.9rem; }
+.number { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td .sku { display: block; }
+.progress { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.4rem; margin: 0; padding: 0; list-style: none; }
+.progress li { display: grid; align-content: start; gap: 0.2rem; padding-top: 0.5rem; border-top: 5px solid #c3cacd; color: var(--muted); font-size: 0.9rem; }
+.progress .done { border-color: var(--accent); }
+.progress [aria-current] { border-color: var(--accent); color: var(--ink); }
+
 /* Forms */
 .form-page { display: grid; gap: 1.1rem; max-width: 27rem; margin: 1rem auto 0; }
 .form-page h1 { font-size: 1.6rem; }
@@ -168,6 +192,9 @@ input[type="number"] { width: 5.5rem; padding: 0.45rem 0.5rem; background: var(-
 @media (max-width: 46rem) {
   main { padding: 1rem 1rem 3rem; }
   .catalog, .product { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+  .progress { grid-template-columns: minmax(0, 1fr); }
+  .progress li { padding: 0.1rem 0 0.1rem 0.7rem; border-top: 0; border-left: 5px solid #c3cacd; }
+  th, td { padding: 0.6rem 0.5rem; }
   .cart-lines li { grid-template-columns: 4.5rem minmax(0, 1fr) auto; }
   .cart-lines .photo { align-self: start; }
   .line-info { grid-column: 2 / -1; }

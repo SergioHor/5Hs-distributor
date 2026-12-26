@@ -7,6 +7,7 @@ mod db;
 mod error;
 mod handlers;
 mod images;
+mod orders;
 mod password;
 mod webcrypto;
 
@@ -62,6 +63,10 @@ async fn route(req: Request, env: Env) -> ApiResult<Response> {
         (Method::Post, ["api", "cart", "items", id]) => cart::change(req, &db, id, cart::Change::Add).await,
         (Method::Put, ["api", "cart", "items", id]) => cart::change(req, &db, id, cart::Change::Set).await,
         (Method::Delete, ["api", "cart", "items", id]) => cart::remove(req, &db, id).await,
+
+        (Method::Post, ["api", "orders"]) => orders::place(req, &db).await,
+        (Method::Get, ["api", "orders"]) => orders::list(req, &db).await,
+        (Method::Get, ["api", "orders", id]) => orders::get(req, &db, id).await,
 
         (Method::Get, ["api", "admin", "users"]) => handlers::admin_list_users(req, &db).await,
         (Method::Post, ["api", "admin", "users"]) => handlers::admin_create_user(req, &db).await,

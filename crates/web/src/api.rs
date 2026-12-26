@@ -3,6 +3,7 @@
 use distributor_shared::cart::{CartQuantity, CartView};
 use distributor_shared::catalog::{CatalogItem, Category, ItemPage};
 use distributor_shared::dto::{ApiError, LoginRequest, RegisterRequest, SessionView};
+use distributor_shared::order::{OrderSummary, OrderView, PlaceOrder};
 use gloo_net::http::Request;
 
 use crate::query::ListQuery;
@@ -49,6 +50,12 @@ pub struct Failure {
 impl Failure {
     fn offline() -> Self {
         Self { status: None, message: OFFLINE.to_owned() }
+    }
+
+    /// The server answered and refused, so nothing was saved. Without an
+    /// answer, or after a server error, it may or may not have been.
+    pub fn refused(&self) -> bool {
+        self.status.is_some_and(|s| s < 500)
     }
 
     /// The session has ended, for example after 7 days.
@@ -110,6 +117,18 @@ pub async fn cart(action: CartAction) -> Result<CartView, Failure> {
         }
     }
     result
+}
+
+pub async fn place_order(body: &PlaceOrder) -> Result<OrderView, Failure> {
+    send(Request::post("/api/orders").json(body)).await
+}
+
+pub async fn orders() -> Result<Vec<OrderSummary>, LoadError> {
+    get("/api/orders").await
+}
+
+pub async fn order(id: i64) -> Result<OrderView, LoadError> {
+    get(&format!("/api/orders/{id}")).await
 }
 
 pub async fn sign_out() -> Result<(), LoadError> {
