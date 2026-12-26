@@ -25,7 +25,8 @@ pub enum Tier {
 }
 
 /// Every action the API guards. One variant per row of the README matrix.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Capability {
     BrowseCatalog,
     ViewPrices,
@@ -35,6 +36,19 @@ pub enum Capability {
     RepeatLastOrder,
     ManageCatalogAndUsers,
     ViewLowStock,
+}
+
+impl Capability {
+    pub const ALL: [Capability; 8] = [
+        Capability::BrowseCatalog,
+        Capability::ViewPrices,
+        Capability::UseCart,
+        Capability::ViewOrderHistory,
+        Capability::BulkOrder,
+        Capability::RepeatLastOrder,
+        Capability::ManageCatalogAndUsers,
+        Capability::ViewLowStock,
+    ];
 }
 
 impl Role {
@@ -58,6 +72,10 @@ impl Role {
             Role::Corporate => Some(Tier::Corporate),
             Role::Admin => None,
         }
+    }
+
+    pub fn capabilities(self) -> Vec<Capability> {
+        Capability::ALL.into_iter().filter(|c| self.can(*c)).collect()
     }
 
     /// The permission matrix. Keep in sync with the README table.

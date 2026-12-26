@@ -127,7 +127,7 @@ flowchart LR
 | `POST /api/auth/register` | Guest | Create a retail account and sign in |
 | `POST /api/auth/login` | Guest | Sign in |
 | `POST /api/auth/logout` | Anyone | End the session |
-| `GET /api/auth/me` | Signed in | Current user and role |
+| `GET /api/auth/me` | Signed in | Current user and what they can do (never the role or tier) |
 | `GET /api/admin/users` | Admin | List users |
 | `POST /api/admin/users` | Admin | Create a user with any role |
 | `PATCH /api/admin/users/:id` | Admin | Change role or enable/disable |

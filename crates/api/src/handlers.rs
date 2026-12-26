@@ -1,7 +1,7 @@
 use distributor_shared::cookie;
 use distributor_shared::credentials::{hex_encode, SESSION_TOKEN_LEN};
 use distributor_shared::dto::{
-    CreateUserRequest, LoginRequest, RegisterRequest, UpdateUserRequest, UserView,
+    CreateUserRequest, LoginRequest, RegisterRequest, SessionView, UpdateUserRequest,
 };
 use distributor_shared::{validation, Capability, Role};
 use serde::de::DeserializeOwned;
@@ -75,7 +75,7 @@ pub async fn login(mut req: Request, db: &D1Database, secure: bool) -> ApiResult
         Some((user, true, _)) if password_ok => {
             db::clear_failures(db, username).await?;
             let set_cookie = start_session(db, user.id, secure).await?;
-            with_cookie(json(&user, 200)?, &set_cookie)
+            with_cookie(json(&SessionView::from(user), 200)?, &set_cookie)
         }
         _ => {
             // Same answer for unknown user, wrong password and disabled account.
@@ -104,7 +104,7 @@ pub async fn register(mut req: Request, db: &D1Database, secure: bool) -> ApiRes
     )
     .await?;
     let set_cookie = start_session(db, user.id, secure).await?;
-    with_cookie(json(&user, 201)?, &set_cookie)
+    with_cookie(json(&SessionView::from(user), 201)?, &set_cookie)
 }
 
 pub async fn logout(req: Request, db: &D1Database, secure: bool) -> ApiResult<Response> {
@@ -117,8 +117,8 @@ pub async fn logout(req: Request, db: &D1Database, secure: bool) -> ApiResult<Re
 }
 
 pub async fn me(req: Request, db: &D1Database) -> ApiResult<Response> {
-    let user: UserView = auth::current_user(&req, db).await?.ok_or(ApiErr::Unauthorized)?;
-    json(&user, 200)
+    let user = auth::current_user(&req, db).await?.ok_or(ApiErr::Unauthorized)?;
+    json(&SessionView::from(user), 200)
 }
 
 // --- /api/admin/users --------------------------------------------------------

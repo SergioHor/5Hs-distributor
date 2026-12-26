@@ -1,5 +1,5 @@
 -- Development seed data. LOCAL USE ONLY: never run this against production.
--- The password hashes below are placeholders, not real hashes; nobody can log in with them.
+-- Every account below shares a publicly known development password.
 -- Run with: npm run db:seed
 
 -- Categories ---------------------------------------------------------------
