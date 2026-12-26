@@ -1,5 +1,6 @@
 //! Calls to the Worker API.
 
+use distributor_shared::cart::{CartQuantity, CartView};
 use distributor_shared::catalog::{CatalogItem, Category, ItemPage};
 use distributor_shared::dto::{ApiError, LoginRequest, RegisterRequest, SessionView};
 use gloo_net::http::Request;
@@ -39,25 +40,76 @@ pub async fn me() -> Result<SessionView, LoadError> {
 
 const OFFLINE: &str = "We could not reach the server. Check your connection and try again.";
 
-/// Sends a form. The error is a message for the person who filled it in.
-async fn submit<B: serde::Serialize>(url: &str, body: &B) -> Result<SessionView, String> {
-    let request = Request::post(url).json(body).map_err(|_| OFFLINE.to_owned())?;
-    let response = request.send().await.map_err(|_| OFFLINE.to_owned())?;
-    if response.ok() {
-        return response.json().await.map_err(|_| OFFLINE.to_owned());
+/// A refused or failed change, with a message for the person who made it.
+pub struct Failure {
+    status: Option<u16>,
+    pub message: String,
+}
+
+impl Failure {
+    fn offline() -> Self {
+        Self { status: None, message: OFFLINE.to_owned() }
     }
-    Err(match response.json::<ApiError>().await {
-        Ok(e) if response.status() < 500 => e.error,
+
+    /// The session has ended, for example after 7 days.
+    pub fn signed_out(&self) -> bool {
+        self.status == Some(401)
+    }
+}
+
+async fn send<T: serde::de::DeserializeOwned>(request: Result<Request, gloo_net::Error>) -> Result<T, Failure> {
+    let response = request
+        .map_err(|_| Failure::offline())?
+        .send()
+        .await
+        .map_err(|_| Failure::offline())?;
+    if response.ok() {
+        return response.json().await.map_err(|_| Failure::offline());
+    }
+    let status = response.status();
+    let message = match response.json::<ApiError>().await {
+        Ok(e) if status < 500 => e.error,
         _ => "Something went wrong on our side. Try again in a moment.".to_owned(),
-    })
+    };
+    Err(Failure { status: Some(status), message })
 }
 
 pub async fn sign_in(body: &LoginRequest) -> Result<SessionView, String> {
-    submit("/api/auth/login", body).await
+    send(Request::post("/api/auth/login").json(body)).await.map_err(|e| e.message)
 }
 
 pub async fn sign_up(body: &RegisterRequest) -> Result<SessionView, String> {
-    submit("/api/auth/register", body).await
+    send(Request::post("/api/auth/register").json(body)).await.map_err(|e| e.message)
+}
+
+/// Item ids and quantities.
+pub enum CartAction {
+    Load,
+    Add(i64, i64),
+    Set(i64, i64),
+    Remove(i64),
+    Clear,
+}
+
+/// Every action answers with the cart as it is afterwards.
+pub async fn cart(action: CartAction) -> Result<CartView, Failure> {
+    let line = |id: i64| format!("/api/cart/items/{id}");
+    let mut result = send(match action {
+        CartAction::Load => Request::get("/api/cart").build(),
+        CartAction::Add(id, quantity) => Request::post(&line(id)).json(&CartQuantity { quantity }),
+        CartAction::Set(id, quantity) => Request::put(&line(id)).json(&CartQuantity { quantity }),
+        CartAction::Remove(id) => Request::delete(&line(id)).build(),
+        CartAction::Clear => Request::delete("/api/cart").build(),
+    })
+    .await;
+    if let Err(e) = &mut result {
+        match e.status {
+            Some(401) => e.message = "Your session has ended. Sign in again to continue.".to_owned(),
+            Some(404) => e.message = "This product is no longer sold.".to_owned(),
+            _ => {}
+        }
+    }
+    result
 }
 
 pub async fn sign_out() -> Result<(), LoadError> {

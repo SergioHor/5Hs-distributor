@@ -1,6 +1,7 @@
 //! Cloudflare Worker entry point: routing and cross-cutting request checks.
 
 mod auth;
+mod cart;
 mod catalog;
 mod db;
 mod error;
@@ -55,6 +56,12 @@ async fn route(req: Request, env: Env) -> ApiResult<Response> {
         (Method::Get, ["api", "catalog", "items"]) => catalog::list_items(req, &db, &url).await,
         (Method::Get, ["api", "catalog", "items", id]) => catalog::get_item(req, &db, id).await,
         (Method::Get, ["api", "catalog", "categories"]) => catalog::list_categories(&db).await,
+
+        (Method::Get, ["api", "cart"]) => cart::get(req, &db).await,
+        (Method::Delete, ["api", "cart"]) => cart::clear(req, &db).await,
+        (Method::Post, ["api", "cart", "items", id]) => cart::change(req, &db, id, cart::Change::Add).await,
+        (Method::Put, ["api", "cart", "items", id]) => cart::change(req, &db, id, cart::Change::Set).await,
+        (Method::Delete, ["api", "cart", "items", id]) => cart::remove(req, &db, id).await,
 
         (Method::Get, ["api", "admin", "users"]) => handlers::admin_list_users(req, &db).await,
         (Method::Post, ["api", "admin", "users"]) => handlers::admin_create_user(req, &db).await,

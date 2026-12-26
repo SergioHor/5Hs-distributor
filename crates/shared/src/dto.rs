@@ -51,6 +51,12 @@ pub struct SessionView {
     pub capabilities: Vec<Capability>,
 }
 
+impl SessionView {
+    pub fn can(&self, capability: Capability) -> bool {
+        self.capabilities.contains(&capability)
+    }
+}
+
 impl From<UserView> for SessionView {
     fn from(u: UserView) -> Self {
         Self {

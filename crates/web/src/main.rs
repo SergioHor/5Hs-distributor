@@ -3,6 +3,7 @@
 
 mod account;
 mod api;
+mod cart;
 mod catalog;
 mod item;
 mod query;
@@ -12,6 +13,7 @@ mod ui;
 use dioxus::prelude::*;
 
 use account::{AccountMenu, SignIn, SignUp};
+use cart::CartPage;
 use catalog::Catalog;
 use item::ItemDetails;
 use query::ListQuery;
@@ -24,6 +26,8 @@ pub enum Route {
     Catalog { query: ListQuery },
     #[route("/items/:id")]
     ItemDetails { id: i64 },
+    #[route("/cart")]
+    CartPage {},
     #[route("/sign-in")]
     SignIn {},
     #[route("/sign-up")]
@@ -46,6 +50,7 @@ fn main() {
 #[component]
 fn App() -> Element {
     session::use_session_provider();
+    cart::use_cart_provider();
     rsx! {
         document::Stylesheet { href: asset!("/assets/main.css") }
         Router::<Route> {}

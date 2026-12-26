@@ -2,6 +2,7 @@
 
 use dioxus::prelude::*;
 use distributor_shared::dto::SessionView;
+use distributor_shared::Capability;
 
 use crate::{api, Route};
 
@@ -30,6 +31,10 @@ impl Session {
 
     pub fn is_guest(&self) -> bool {
         *self.state.read() == SessionState::Guest
+    }
+
+    pub fn can(&self, capability: Capability) -> bool {
+        matches!(&*self.state.read(), SessionState::SignedIn(user) if user.can(capability))
     }
 
     pub fn changes(&self) -> u32 {

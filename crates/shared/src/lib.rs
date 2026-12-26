@@ -3,6 +3,7 @@
 //! Nothing here touches the network, the database or Web Crypto, so all of it
 //! is unit-tested natively with `cargo test`.
 
+pub mod cart;
 pub mod catalog;
 pub mod cookie;
 pub mod credentials;

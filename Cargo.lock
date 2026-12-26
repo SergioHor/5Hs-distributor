@@ -1043,6 +1043,9 @@ version = "0.1.0"
 dependencies = [
  "dioxus",
  "distributor-shared",
+ "futures-channel",
+ "futures-util",
+ "gloo-events",
  "gloo-net",
  "gloo-timers",
  "serde",
@@ -1292,6 +1295,16 @@ dependencies = [
  "r-efi 7.2.0",
  "rand_core 0.10.1",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "gloo-events"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "27c26fb45f7c385ba980f5fa87ac677e363949e065a083722697ef1b2cc91e41"
+dependencies = [
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]

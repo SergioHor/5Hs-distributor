@@ -18,7 +18,7 @@ fn internal<E: std::fmt::Debug>(e: E) -> ApiErr {
     ApiErr::Internal(format!("{e:?}"))
 }
 
-async fn parse_json<T: DeserializeOwned>(req: &mut Request) -> ApiResult<T> {
+pub(crate) async fn parse_json<T: DeserializeOwned>(req: &mut Request) -> ApiResult<T> {
     req.json::<T>()
         .await
         .map_err(|_| ApiErr::BadRequest("Request body must be valid JSON with the expected fields".into()))

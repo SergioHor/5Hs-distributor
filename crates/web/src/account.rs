@@ -4,6 +4,7 @@ use dioxus::prelude::*;
 use distributor_shared::dto::{LoginRequest, RegisterRequest};
 use distributor_shared::validation::{ADDRESS_MAX, NAME_MAX, PASSWORD_MAX, PASSWORD_MIN, USERNAME_MAX, USERNAME_MIN};
 
+use crate::cart::CartLink;
 use crate::session::{use_session, SessionState};
 use crate::{api, Route};
 
@@ -40,6 +41,7 @@ pub fn AccountMenu() -> Element {
                     Link { to: Route::SignUp {}, onclick: move |_| session.remember_page(here.clone()), "Create account" }
                 },
                 SessionState::SignedIn(user) => rsx! {
+                    CartLink {}
                     span { class: "account-name", "{user.first_name} {user.last_name}" }
                     if failed() {
                         span { role: "alert", "Could not sign out. Try again." }

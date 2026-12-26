@@ -6,6 +6,7 @@ use distributor_shared::catalog::CatalogItem;
 use wasm_bindgen::JsCast;
 use web_sys::HtmlDialogElement;
 
+use crate::cart::AddToCart;
 use crate::api::{self, image_url, LoadError};
 use crate::query::ListQuery;
 use crate::session::use_session;
@@ -103,6 +104,7 @@ fn Details(item: CatalogItem) -> Element {
                 Price { item: item.clone() }
                 GuestNote {}
                 Stock { count: item.stock }
+                AddToCart { item: item.clone(), choose_quantity: true }
                 if let Some(description) = &item.description {
                     p { class: "description", "{description}" }
                 }

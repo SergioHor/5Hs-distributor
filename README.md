@@ -152,6 +152,26 @@ Handlers for later features guard themselves with one line, for example `auth::r
 
 ---
 
+## Shopping Cart
+
+The cart belongs to the account, so it is the same on every computer. It never expires: products stay until the customer removes them, empties the cart or (once checkout exists) places the order.
+
+| Endpoint | Purpose |
+|----------|---------|
+| `GET /api/cart` | The whole cart, with current prices and stock |
+| `POST /api/cart/items/:id` | Add `{"quantity": n}` more of a product |
+| `PUT /api/cart/items/:id` | Set the quantity to `{"quantity": n}` |
+| `DELETE /api/cart/items/:id` | Remove a product |
+| `DELETE /api/cart` | Empty the cart |
+
+Customers only; administrators have no cart. Every request answers with the whole cart.
+
+- **Stock is checked, not reserved.** Nobody can add more than there is, but a product in a cart can still sell out. It then stays in the cart with a notice and is left out of the total.
+- **Prices are today's prices** until the order is placed.
+- **Two computers at once are safe.** Each change checks the stock and saves in a single statement, and an open page refreshes when the customer returns to it.
+
+---
+
 ## Website & Photos
 
 The frontend lives in `crates/web` and is served by the same Worker as the API.
@@ -321,12 +341,14 @@ No Cloudflare account is needed for local development. See [`db/README.md`](db/R
 - [x] Product catalog & search
   - [x] Search, category filter and prices per role
   - [x] Catalog and product pages, with photos
+- [x] Persistent shopping cart
+  - [x] Saved in the account and shared between computers
+  - [x] Change quantities, remove products, empty the cart
 
 **To do**
 
 - [ ] Import the real product list and photos
-- [ ] Persistent shopping cart
-- [ ] Checkout & order lifecycle tracking
+- [ ] Checkout (empties the cart) & order lifecycle tracking
 - [ ] Order history & reorder
 - [ ] Corporate features: Excel bulk upload, repeat last order
 - [ ] Admin dashboard & low-stock alerts
