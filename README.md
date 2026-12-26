@@ -175,18 +175,23 @@ Customers only; administrators have no cart. Every request answers with the whol
 
 ## Checkout & Orders
 
-"Buy" on the cart page asks for confirmation and places the order. There is no online payment: customers pay when they receive or collect it, as the order lifecycle describes.
+"Buy" on the cart page asks for pickup or delivery, then places the order. Online payment is planned; until it is added, customers pay when they receive or collect the order.
 
 | Endpoint | Purpose |
 |----------|---------|
 | `POST /api/orders` | Buy everything in the cart |
 | `GET /api/orders` | The customer's own orders, newest first (up to 100) |
 | `GET /api/orders/:id` | One order with its products and status |
+| `POST /api/orders/:id/cancel` | Cancel an order |
 
 - **All or nothing.** Placing an order records it, takes the products out of stock and empties the cart in one transaction. If anything fails, nothing changes.
 - **Customers buy exactly what they saw.** If a product, quantity, price or the stock changed since the cart was shown, the order is refused and the cart shows what is different.
 - **No double orders.** Each purchase carries a key, so repeating a request after a lost connection returns the first order.
 - **Prices are fixed** in the order. Later price changes do not affect it.
+
+- **Stock drops when the order is placed**, not when it is confirmed, so two customers can never buy the same units.
+- **Cancelling:** customers can cancel until packing starts (Pending Confirmation or Forthcoming). The products go back in stock in the same step, once. A cancelled order is final; it is marked by `cancelled_at` and keeps the status it had.
+- **Delivery address:** it starts from the one in the account and is copied into the order. If the account has none, the first one used is saved.
 
 New orders start as Pending Confirmation. Moving them to the next state needs the admin dashboard, which is still to be built.
 
@@ -368,10 +373,13 @@ No Cloudflare account is needed for local development. See [`db/README.md`](db/R
 - [x] Checkout
   - [x] Buy button, which places the order and empties the cart
   - [x] Order list and order page with its progress
+  - [x] Pickup or delivery
+  - [x] Customers can cancel, which returns the stock
 
 **To do**
 
 - [ ] Import the real product list and photos
+- [ ] Online payment
 - [ ] Order lifecycle: let administrators confirm orders and move them forward
 - [ ] Reorder from past orders
 - [ ] Corporate features: Excel bulk upload, repeat last order

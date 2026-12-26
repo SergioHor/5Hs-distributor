@@ -66,6 +66,7 @@ async fn route(req: Request, env: Env) -> ApiResult<Response> {
 
         (Method::Post, ["api", "orders"]) => orders::place(req, &db).await,
         (Method::Get, ["api", "orders"]) => orders::list(req, &db).await,
+        (Method::Post, ["api", "orders", id, "cancel"]) => orders::cancel(req, &db, id).await,
         (Method::Get, ["api", "orders", id]) => orders::get(req, &db, id).await,
 
         (Method::Get, ["api", "admin", "users"]) => handlers::admin_list_users(req, &db).await,

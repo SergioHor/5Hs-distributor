@@ -11,6 +11,8 @@ use crate::error::{ApiErr, ApiResult};
 use crate::handlers::{json, parse_json};
 
 const LIST_LIMIT: i64 = 100;
+const ORDER_COLUMNS: &str =
+    "id, status, total_cents, created_at, fulfilment, delivery_address, cancelled_at";
 
 /// Turns the whole cart into an order.
 ///
@@ -24,6 +26,8 @@ pub async fn place(mut req: Request, db: &D1Database) -> ApiResult<Response> {
     let body: PlaceOrder = parse_json(&mut req).await?;
     checkout_key(&body.checkout_key).map_err(|m| ApiErr::BadRequest(m.into()))?;
 
+    let address = body.address().map_err(|m| ApiErr::BadRequest(m.into()))?.map_or(JsValue::NULL, JsValue::from_str);
+
     let user = num(shopper.id);
     let key = JsValue::from_str(&body.checkout_key);
     let tier = JsValue::from_str(shopper.tier.as_str());
@@ -33,8 +37,8 @@ pub async fn place(mut req: Request, db: &D1Database) -> ApiResult<Response> {
         .batch(vec![
             // The text built here must equal `CartView::fingerprint`.
             db.prepare(
-                "INSERT INTO orders (user_id, checkout_key, total_cents) \
-                 SELECT ?1, ?2, CASE WHEN group_concat(line, ',') = ?4 THEN SUM(cents) ELSE -1 END \
+                "INSERT INTO orders (user_id, checkout_key, fulfilment, delivery_address, total_cents) \
+                 SELECT ?1, ?2, ?5, ?6, CASE WHEN group_concat(line, ',') = ?4 THEN SUM(cents) ELSE -1 END \
                  FROM (SELECT c.item_id || ':' || c.quantity || ':' || p.price_cents AS line, \
                               c.quantity * p.price_cents AS cents \
                        FROM cart_items c \
@@ -42,7 +46,7 @@ pub async fn place(mut req: Request, db: &D1Database) -> ApiResult<Response> {
                        JOIN item_prices p ON p.item_id = i.id AND p.tier = ?3 \
                        WHERE c.user_id = ?1 ORDER BY c.item_id)",
             )
-            .bind(&[user.clone(), key.clone(), tier.clone(), JsValue::from_str(&body.cart)])?,
+            .bind(&[user.clone(), key.clone(), tier.clone(), JsValue::from_str(&body.cart), JsValue::from_str(body.fulfilment.as_str()), address.clone()])?,
             db.prepare(format!(
                 "INSERT INTO order_items (order_id, item_id, quantity, unit_price_cents) \
                  SELECT {THIS_ORDER}, c.item_id, c.quantity, p.price_cents \
@@ -56,7 +60,13 @@ pub async fn place(mut req: Request, db: &D1Database) -> ApiResult<Response> {
                  WHERE id IN (SELECT item_id FROM order_items WHERE order_id = {THIS_ORDER})"
             ))
             .bind(&[user.clone(), key.clone()])?,
-            db.prepare("DELETE FROM cart_items WHERE user_id = ?1").bind(&[user])?,
+            db.prepare("DELETE FROM cart_items WHERE user_id = ?1").bind(&[user.clone()])?,
+            // Remember the first delivery address for next time.
+            db.prepare(
+                "UPDATE users SET address = ?2 \
+                 WHERE id = ?1 AND ?2 IS NOT NULL AND TRIM(COALESCE(address, '')) = ''",
+            )
+            .bind(&[user, address])?,
         ])
         .await;
 
@@ -87,7 +97,7 @@ pub async fn place(mut req: Request, db: &D1Database) -> ApiResult<Response> {
 async fn find(db: &D1Database, user_id: i64, column: &str, value: JsValue) -> ApiResult<Option<OrderView>> {
     let summary = db
         .prepare(format!(
-            "SELECT id, status, total_cents, created_at FROM orders WHERE user_id = ?1 AND {column} = ?2"
+            "SELECT {ORDER_COLUMNS} FROM orders WHERE user_id = ?1 AND {column} = ?2"
         ))
         .bind(&[num(user_id), value])?
         .first::<OrderSummary>(None)
@@ -112,13 +122,37 @@ pub async fn get(req: Request, db: &D1Database, id: &str) -> ApiResult<Response>
     json(&find(db, user.id, "id", num(id)).await?.ok_or(ApiErr::NotFound)?, 200)
 }
 
+/// Cancels the customer's own order. A database trigger returns the stock in
+/// the same step. Cancelling twice is fine and changes nothing.
+pub async fn cancel(req: Request, db: &D1Database, id: &str) -> ApiResult<Response> {
+    let user = auth::require(&req, db, Capability::ViewOrderHistory).await?;
+    let id: i64 = id.parse().map_err(|_| ApiErr::NotFound)?;
+    // The condition is part of the update, so an order cannot start being
+    // packed between a check and the cancellation. Keep in step with
+    // `OrderStatus::can_cancel`.
+    db.prepare(
+        "UPDATE orders SET cancelled_at = datetime('now') \
+         WHERE id = ?1 AND user_id = ?2 AND cancelled_at IS NULL \
+         AND status IN ('pending_confirmation', 'forthcoming')",
+    )
+    .bind(&[num(id), num(user.id)])?
+    .run()
+    .await?;
+    let order = find(db, user.id, "id", num(id)).await?.ok_or(ApiErr::NotFound)?;
+    if order.summary.cancelled_at.is_none() {
+        return Err(ApiErr::Conflict(
+            "We are already preparing this order, so it can no longer be cancelled here. Please contact us.".into(),
+        ));
+    }
+    json(&order, 200)
+}
+
 pub async fn list(req: Request, db: &D1Database) -> ApiResult<Response> {
     let user = auth::require(&req, db, Capability::ViewOrderHistory).await?;
     let orders = db
-        .prepare(
-            "SELECT id, status, total_cents, created_at FROM orders \
-             WHERE user_id = ?1 ORDER BY created_at DESC, id DESC LIMIT ?2",
-        )
+        .prepare(format!(
+            "SELECT {ORDER_COLUMNS} FROM orders WHERE user_id = ?1 ORDER BY created_at DESC, id DESC LIMIT ?2"
+        ))
         .bind(&[num(user.id), num(LIST_LIMIT)])?
         .all()
         .await?

@@ -3,7 +3,8 @@
 use dioxus::prelude::*;
 use distributor_shared::cart::{CartLine, CartProblem, CartView, MAX_QUANTITY};
 use distributor_shared::catalog::CatalogItem;
-use distributor_shared::order::PlaceOrder;
+use distributor_shared::order::{Fulfilment, PlaceOrder};
+use distributor_shared::validation::ADDRESS_MAX;
 use distributor_shared::{format, Capability};
 use futures_channel::mpsc::unbounded;
 use futures_util::StreamExt;
@@ -72,6 +73,9 @@ impl Cart {
             Ok(order) => {
                 self.view.set(Some(CartView::default()));
                 self.just_placed.set(Some(order.summary.id));
+                if let Some(address) = order.summary.delivery_address {
+                    self.session.address_used(address);
+                }
                 navigator().replace(Route::OrderPage { id: order.summary.id });
                 Ok(())
             }
@@ -371,6 +375,9 @@ fn Lines(view: CartView) -> Element {
 #[component]
 fn Buy(view: CartView) -> Element {
     let cart = use_cart();
+    let session = use_session();
+    let mut fulfilment = use_signal(|| None::<Fulfilment>);
+    let mut address = use_signal(|| session.address().unwrap_or_default());
     let mut dialog = use_signal(|| None::<HtmlDialogElement>);
     let mut error = use_signal(|| None::<String>);
     // Kept while the outcome of a try is unknown, so that trying again cannot
@@ -390,12 +397,15 @@ fn Buy(view: CartView) -> Element {
             d.close();
         }
     };
-    let confirm = move |_| {
+    let confirm = move |event: FormEvent| {
+        event.prevent_default();
         let cart_seen = fingerprint.clone();
         async move {
+            let Some(fulfilment) = fulfilment() else { return };
+            let delivery_address = (fulfilment == Fulfilment::Delivery).then(|| address());
             let checkout_key = key.peek().clone().unwrap_or_else(new_key);
             key.set(Some(checkout_key.clone()));
-            if let Err(e) = cart.buy(PlaceOrder { checkout_key, cart: cart_seen }).await {
+            if let Err(e) = cart.buy(PlaceOrder { checkout_key, cart: cart_seen, fulfilment, delivery_address }).await {
                 if e.refused() {
                     key.set(None);
                 }
@@ -430,11 +440,43 @@ fn Buy(view: CartView) -> Element {
             onmounted: move |event| dialog.set(event.as_web_event().dyn_into().ok()),
             h2 { id: "confirm-title", "Place this order?" }
             p { "{what}, {total} in total." }
-            p { "You pay when you receive or collect your order." }
-            div { class: "confirm-actions",
-                button { r#type: "button", onclick: move |_| close(), "Go back" }
-                button { r#type: "button", class: "primary", aria_disabled: busy, onclick: confirm,
-                    if busy { "Placing order" } else { "Place order" }
+            form { onsubmit: confirm,
+                fieldset {
+                    legend { "How do you want to get it?" }
+                    for (choice , label) in [(Fulfilment::Pickup, "Pickup: I will collect it"), (Fulfilment::Delivery, "Delivery to my address")] {
+                        label { key: "{label}",
+                            input {
+                                r#type: "radio",
+                                name: "fulfilment",
+                                value: choice.as_str(),
+                                required: true,
+                                checked: fulfilment() == Some(choice),
+                                onchange: move |_| fulfilment.set(Some(choice)),
+                            }
+                            "{label}"
+                        }
+                    }
+                }
+                if fulfilment() == Some(Fulfilment::Delivery) {
+                    div { class: "field",
+                        label { r#for: "delivery-address", "Delivery address" }
+                        textarea {
+                            id: "delivery-address",
+                            rows: 3,
+                            required: true,
+                            maxlength: ADDRESS_MAX as i64,
+                            autocomplete: "street-address",
+                            value: address,
+                            oninput: move |event| address.set(event.value()),
+                        }
+                    }
+                }
+                p { "You pay when you receive or collect your order." }
+                div { class: "confirm-actions",
+                    button { r#type: "button", onclick: move |_| close(), "Go back" }
+                    button { r#type: "submit", class: "primary", aria_disabled: busy,
+                        if busy { "Placing order" } else { "Place order" }
+                    }
                 }
             }
         }

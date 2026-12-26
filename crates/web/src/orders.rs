@@ -1,7 +1,7 @@
 //! The customer's orders: the list, and one order with its progress.
 
 use dioxus::prelude::*;
-use distributor_shared::order::{OrderStatus, OrderView};
+use distributor_shared::order::{Fulfilment, OrderStatus, OrderView};
 use distributor_shared::{format, Capability};
 
 use crate::account::SignInLink;
@@ -82,7 +82,7 @@ fn OrderList() -> Element {
                             tr { key: "{order.id}",
                                 td { Link { to: Route::OrderPage { id: order.id }, "Order {order.id}" } }
                                 td { {local_time(&order.created_at)} }
-                                td { {order.status.label()} }
+                                td { {order.label()} }
                                 td { class: "number", {format::price(order.total_cents)} }
                             }
                         }
@@ -121,36 +121,54 @@ fn OrderLoader(id: i64) -> Element {
         Some(Err(LoadError::Failed)) => rsx! {
             LoadFailed { what: "Your order", onretry: move |_| order.restart() }
         },
-        Some(Ok(order)) => rsx! { OrderDetails { order: order.clone() } },
+        Some(Ok(loaded)) => rsx! {
+            OrderDetails { order: loaded.clone(), onchange: move |_| order.restart() }
+        },
     };
     content
 }
 
 #[component]
-fn OrderDetails(order: OrderView) -> Element {
+fn OrderDetails(order: OrderView, onchange: EventHandler<()>) -> Element {
     let OrderView { summary, lines } = order;
     let just_placed = use_cart().just_placed() == Some(summary.id);
     rsx! {
         div { role: "status",
-            if just_placed {
+            if summary.cancelled_at.is_none() && just_placed {
                 p { class: "placed", "Thank you. Your order is placed." }
             }
         }
         h1 { "Order {summary.id}" }
         p { class: "hint", "Placed {local_time(&summary.created_at)}" }
-        ol { class: "progress", aria_label: "Order progress",
-            for step in OrderStatus::ALL {
-                li {
-                    key: "{step.label()}",
-                    class: if step < summary.status { "done" },
-                    aria_current: if step == summary.status { "step" },
-                    strong { {step.label()} }
-                    if step < summary.status {
-                        span { class: "visually-hidden", " (done)" }
+        if let Some(when) = &summary.cancelled_at {
+            p { class: "cancelled", role: "status",
+                "This order was cancelled on {local_time(when)}. There is nothing to pay."
+            }
+        } else {
+            ol { class: "progress", aria_label: "Order progress",
+                for step in OrderStatus::ALL {
+                    li {
+                        key: "{step.label()}",
+                        class: if step < summary.status { "done" },
+                        aria_current: if step == summary.status { "step" },
+                        strong { {step.label()} }
+                        if step < summary.status {
+                            span { class: "visually-hidden", " (done)" }
+                        }
+                        if step == summary.status {
+                            span { {step.meaning(summary.fulfilment)} }
+                        }
                     }
-                    if step == summary.status {
-                        span { {step.meaning()} }
-                    }
+                }
+            }
+        }
+        if let Some(fulfilment) = summary.fulfilment {
+            div { class: "fulfilment",
+                h2 { if fulfilment == Fulfilment::Delivery { "Delivery" } else { "Pickup" } }
+                if let Some(address) = &summary.delivery_address {
+                    p { class: "address", "{address}" }
+                } else {
+                    p { "You will collect this order." }
                 }
             }
         }
@@ -185,8 +203,57 @@ fn OrderDetails(order: OrderView) -> Element {
                 }
             }
         }
-        if summary.status < OrderStatus::Paid {
+        if summary.cancelled_at.is_none() && summary.status < OrderStatus::Paid {
             p { class: "hint", "You pay when you receive or collect your order." }
+        }
+        if summary.can_cancel() {
+            CancelOrder { id: summary.id, onchange }
+        }
+    }
+}
+
+#[component]
+fn CancelOrder(id: i64, onchange: EventHandler<()>) -> Element {
+    let session = use_session();
+    let mut confirming = use_signal(|| false);
+    let mut sending = use_signal(|| false);
+    let mut error = use_signal(|| None::<String>);
+
+    let cancel = move |_| async move {
+        if sending() {
+            return;
+        }
+        sending.set(true);
+        let result = api::cancel_order(id).await;
+        sending.set(false);
+        confirming.set(false);
+        match result {
+            Ok(_) => onchange.call(()),
+            Err(e) if e.signed_out() => session.signed_out(),
+            Err(e) => error.set(Some(e.message)),
+        }
+    };
+
+    rsx! {
+        div { class: "cancel-order",
+            if confirming() {
+                span { "Cancel the whole order? This cannot be undone." }
+                button { r#type: "button", class: "danger", aria_disabled: sending(), onclick: cancel, "Yes, cancel it" }
+                button { r#type: "button", onclick: move |_| confirming.set(false), "Keep order" }
+            } else {
+                button {
+                    r#type: "button",
+                    onclick: move |_| {
+                        error.set(None);
+                        confirming.set(true);
+                    },
+                    "Cancel order"
+                }
+                span { class: "hint", "You can cancel until we start packing it." }
+            }
+            if let Some(message) = error() {
+                p { role: "alert", class: "form-error", "{message}" }
+            }
         }
     }
 }

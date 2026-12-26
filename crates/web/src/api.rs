@@ -123,6 +123,10 @@ pub async fn place_order(body: &PlaceOrder) -> Result<OrderView, Failure> {
     send(Request::post("/api/orders").json(body)).await
 }
 
+pub async fn cancel_order(id: i64) -> Result<OrderView, Failure> {
+    send(Request::post(&format!("/api/orders/{id}/cancel")).build()).await
+}
+
 pub async fn orders() -> Result<Vec<OrderSummary>, LoadError> {
     get("/api/orders").await
 }

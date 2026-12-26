@@ -37,6 +37,23 @@ impl Session {
         matches!(&*self.state.read(), SessionState::SignedIn(user) if user.can(capability))
     }
 
+    /// The delivery address saved in the account.
+    pub fn address(&self) -> Option<String> {
+        match &*self.state.read() {
+            SessionState::SignedIn(user) => user.address.clone(),
+            _ => None,
+        }
+    }
+
+    /// Mirrors the server, which saves the first delivery address used.
+    pub fn address_used(mut self, address: String) {
+        if self.address().is_none() {
+            if let SessionState::SignedIn(user) = &mut *self.state.write() {
+                user.address = Some(address);
+            }
+        }
+    }
+
     pub fn changes(&self) -> u32 {
         (self.changes)()
     }
