@@ -24,7 +24,7 @@ async fn parse_json<T: DeserializeOwned>(req: &mut Request) -> ApiResult<T> {
         .map_err(|_| ApiErr::BadRequest("Request body must be valid JSON with the expected fields".into()))
 }
 
-fn json<T: Serialize>(value: &T, status: u16) -> ApiResult<Response> {
+pub(crate) fn json<T: Serialize>(value: &T, status: u16) -> ApiResult<Response> {
     let mut resp = Response::from_json(value)?.with_status(status);
     resp.headers_mut().set("Cache-Control", "no-store")?;
     Ok(resp)

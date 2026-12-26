@@ -136,6 +136,22 @@ Handlers for later features guard themselves with one line, for example `auth::r
 
 ---
 
+## Catalog API
+
+| Endpoint | Access | Purpose |
+|----------|--------|---------|
+| `GET /api/catalog/items` | Anyone | List and search products, paginated |
+| `GET /api/catalog/items/:id` | Anyone | Product details |
+| `GET /api/catalog/categories` | Anyone | Categories for the filter |
+
+`/items` accepts `q` (search text), `category` (category id), `page` and `per_page` (default 24, maximum 100).
+
+- **Search** covers product name and SKU, ignores accents, and matches the start of each word: `cord dri` finds "Cordless Drill". Every word must match.
+- **Prices depend on the session.** Guests get no price field, customers get `price_cents` for their own tier, and administrators get `tier_prices` with all three. Prices a caller may not see are never read from the database.
+- Hidden items (`is_active = 0`) are never returned.
+
+---
+
 ## Order Lifecycle
 
 Once a purchase is submitted, the order moves through a defined set of states that both the customer and the administrator can track:
@@ -274,7 +290,7 @@ No Cloudflare account is needed for local development. See [`db/README.md`](db/R
 - [x] Architecture & database design
 - [x] Database schema & migrations
 - [x] Authentication & role-based access control
-- [ ] Product catalog & search
+- [ ] Product catalog & search (API done; catalog pages and product images pending)
 - [ ] Persistent shopping cart
 - [ ] Checkout & order lifecycle tracking
 - [ ] Order history & reorder

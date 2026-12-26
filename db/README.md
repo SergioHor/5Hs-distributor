@@ -23,6 +23,7 @@ npm run db:migrations:list
 | `categories`   | Product categories used for filtering and search. |
 | `suppliers`    | Suppliers that items are sourced from. |
 | `items`        | Catalog: SKU, name, description, image key, stock. Soft-hidden with `is_active = 0` so old orders stay valid. |
+| `items_fts`    | Full-text search index (FTS5) over item name and SKU, kept current by triggers. |
 | `item_prices`  | One price per item per tier. Guests have no tier and never receive prices. |
 | `cart_items`   | Server-side shopping cart: one per user, shared across devices. |
 | `sessions`     | Server-side login sessions. Stores the SHA-256 hash of the cookie token, never the token. |
