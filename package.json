@@ -4,6 +4,10 @@
   "private": true,
   "description": "B2B catalog and ordering platform for a distributor (Rust, Dioxus, Cloudflare Workers, D1).",
   "scripts": {
+    "dev": "wrangler dev",
+    "build": "npm run build:api && npm run build:web",
+    "build:api": "cd crates/api && worker-build --release",
+    "build:web": "dx build --release --platform web --package distributor-web",
     "db:migrate": "wrangler d1 migrations apply distributor-db --local",
     "db:seed": "wrangler d1 execute distributor-db --local --file=db/seed.sql",
     "db:reset": "rm -rf .wrangler/state/v3/d1 && npm run db:migrate && npm run db:seed",

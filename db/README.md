@@ -56,6 +56,7 @@ npm run db:migrate
 npx wrangler login
 npx wrangler d1 create distributor-db              # prints a database_id
 # paste the database_id into wrangler.toml
+npx wrangler r2 bucket create distributor-images   # product photos
 npx wrangler d1 migrations apply distributor-db --remote
 ```
 

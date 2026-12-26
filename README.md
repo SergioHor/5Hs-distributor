@@ -152,6 +152,21 @@ Handlers for later features guard themselves with one line, for example `auth::r
 
 ---
 
+## Catalog Pages & Photos
+
+The frontend lives in `crates/web` and is served by the same Worker as the API.
+
+- **Catalog** (`/`): search as you type, category filter and paging. All three are kept in the address, so a search can be shared or bookmarked.
+- **Product page** (`/items/:id`): details, stock, price and a photo that enlarges on click.
+
+Photos come from the `distributor-images` R2 bucket at `/images/<key>`, where the key is the product's `image_key`. JPG, PNG, WebP, AVIF and GIF are supported. A product without a photo shows a placeholder. To add one locally:
+
+```bash
+npx wrangler r2 object put distributor-images/items/tl-ham-16.jpg --local --file photo.jpg
+```
+
+---
+
 ## Order Lifecycle
 
 Once a purchase is submitted, the order moves through a defined set of states that both the customer and the administrator can track:
@@ -263,10 +278,18 @@ npm run db:migrate   # create the local D1 database schema
 npm run db:seed      # load sample data
 npm run db:query -- "SELECT sku, name, stock FROM items"
 cargo test                  # unit tests (roles, validation, password format, cookies)
-npx wrangler dev            # run the API on http://localhost:8787
+npm run dev                 # build and run the site on http://localhost:8787
 ```
 
-Requires `cargo install worker-build` and `rustup target add wasm32-unknown-unknown`. Seeded accounts (`admin`, `jretail`, `hstore`, `corp-buyer`) all use the password `dev-password-123`; this is for local development only.
+Building needs a few tools, installed once:
+
+```bash
+rustup target add wasm32-unknown-unknown
+cargo install worker-build
+cargo install dioxus-cli --version 0.7.10 --locked   # keep in step with `dioxus` in Cargo.lock
+```
+
+Seeded accounts (`admin`, `jretail`, `hstore`, `corp-buyer`) all use the password `dev-password-123`; this is for local development only.
 
 No Cloudflare account is needed for local development. See [`db/README.md`](db/README.md) for details.
 
@@ -290,7 +313,7 @@ No Cloudflare account is needed for local development. See [`db/README.md`](db/R
 - [x] Architecture & database design
 - [x] Database schema & migrations
 - [x] Authentication & role-based access control
-- [ ] Product catalog & search (API done; catalog pages and product images pending)
+- [x] Product catalog & search
 - [ ] Persistent shopping cart
 - [ ] Checkout & order lifecycle tracking
 - [ ] Order history & reorder

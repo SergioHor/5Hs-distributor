@@ -7,6 +7,7 @@ pub mod catalog;
 pub mod cookie;
 pub mod credentials;
 pub mod dto;
+pub mod format;
 pub mod role;
 pub mod validation;
 

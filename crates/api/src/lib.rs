@@ -5,6 +5,7 @@ mod catalog;
 mod db;
 mod error;
 mod handlers;
+mod images;
 mod password;
 mod webcrypto;
 
@@ -38,8 +39,11 @@ async fn route(req: Request, env: Env) -> ApiResult<Response> {
     }
 
     let secure = url.scheme() == "https";
-    let db = env.d1("DB")?;
     let path = url.path().trim_matches('/').to_owned();
+    if let (Method::Get, Some(key)) = (&method, path.strip_prefix("images/")) {
+        return images::get(&env, key).await;
+    }
+    let db = env.d1("DB")?;
     let segments: Vec<&str> = path.split('/').collect();
 
     match (method, segments.as_slice()) {

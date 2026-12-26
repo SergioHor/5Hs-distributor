@@ -3,8 +3,20 @@ compatibility_date = "2026-11-01"
 main = "crates/api/build/worker/shim.mjs"
 
 [build]
-command = "cd crates/api && worker-build --release"
-watch_dir = ["crates/api/src", "crates/shared/src"]
+command = "npm run build"
+watch_dir = ["crates/api/src", "crates/shared/src", "crates/web/src", "crates/web/assets"]
+
+# The Dioxus frontend. Any path that is not a file returns index.html, so the
+# client-side router can handle it.
+[assets]
+directory = "target/dx/distributor-web/release/web/public"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*", "/images/*"]
+
+# Product photos (Cloudflare R2). The object key is `items.image_key`.
+[[r2_buckets]]
+binding = "IMAGES"
+bucket_name = "distributor-images"
 
 # Cloudflare D1 (SQL database), free tier.
 # Local development uses a SQLite file under .wrangler/ and needs no Cloudflare account.
