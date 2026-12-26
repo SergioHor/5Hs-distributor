@@ -1,0 +1,12 @@
+[workspace]
+resolver = "2"
+members = ["crates/shared", "crates/api", "crates/web"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[profile.release]
+opt-level = "s"
+lto = true

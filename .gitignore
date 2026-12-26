@@ -8,3 +8,6 @@ target/
 # Local secrets
 .dev.vars
 .env
+
+# Worker build output
+crates/api/build/

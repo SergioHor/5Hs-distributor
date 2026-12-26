@@ -1,0 +1,14 @@
+[package]
+name = "distributor-web"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+dioxus = { version = "0.7.10", features = ["web", "router"] }
+distributor-shared = { path = "../shared" }
+gloo-net = { version = "0.6", default-features = false, features = ["http", "json"] }
+gloo-timers = { version = "0.3", features = ["futures"] }
+serde = "1"
+url = "2"
+wasm-bindgen = "0.2"
+web-sys = { version = "0.3", features = ["HtmlDialogElement"] }

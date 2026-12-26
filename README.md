@@ -113,6 +113,61 @@ flowchart LR
 
 ---
 
+## Authentication
+
+- **Sessions, not JWTs.** Signing in creates a random 256-bit token kept in an `HttpOnly`, `SameSite=Strict` (and `Secure` over HTTPS) cookie. The database stores only its SHA-256 hash, so a leaked database cannot be replayed. Sessions last 7 days and are revoked on logout or when an admin disables the account.
+- **Passwords** are hashed with salted PBKDF2-SHA256 (100,000 iterations, the Workers maximum) using the runtime's native Web Crypto.
+- **Roles are read from the database on every request**, so promoting, demoting or disabling a user takes effect immediately.
+- **Brute-force protection:** 5 failed sign-ins for a username lock it for 15 minutes. Unknown users, wrong passwords and disabled accounts all get the same response.
+- **CSRF:** `SameSite=Strict` cookies plus an `Origin` check on every state-changing request.
+- **Registration:** public sign-up always creates a `retail` account. Other roles are assigned by an administrator, who cannot demote or disable their own account.
+
+| Endpoint | Access | Purpose |
+|----------|--------|---------|
+| `POST /api/auth/register` | Guest | Create a retail account and sign in |
+| `POST /api/auth/login` | Guest | Sign in |
+| `POST /api/auth/logout` | Anyone | End the session |
+| `GET /api/auth/me` | Signed in | Current user and what they can do (never the role or tier) |
+| `GET /api/admin/users` | Admin | List users |
+| `POST /api/admin/users` | Admin | Create a user with any role |
+| `PATCH /api/admin/users/:id` | Admin | Change role or enable/disable |
+
+Handlers for later features guard themselves with one line, for example `auth::require(&req, &db, Capability::UseCart).await?`. The permission matrix lives in `crates/shared/src/role.rs` and a unit test keeps it equal to the table above.
+
+---
+
+## Catalog API
+
+| Endpoint | Access | Purpose |
+|----------|--------|---------|
+| `GET /api/catalog/items` | Anyone | List and search products, paginated |
+| `GET /api/catalog/items/:id` | Anyone | Product details |
+| `GET /api/catalog/categories` | Anyone | Categories for the filter |
+
+`/items` accepts `q` (search text), `category` (category id), `page` and `per_page` (default 24, maximum 100).
+
+- **Search** covers product name and SKU, ignores accents, and matches the start of each word: `cord dri` finds "Cordless Drill". Every word must match.
+- **Prices depend on the session.** Guests get no price field, customers get `price_cents` for their own tier, and administrators get `tier_prices` with all three. Prices a caller may not see are never read from the database.
+- Hidden items (`is_active = 0`) are never returned.
+
+---
+
+## Website & Photos
+
+The frontend lives in `crates/web` and is served by the same Worker as the API.
+
+- **Catalog** (`/`): search as you type, category filter and paging. All three are kept in the address, so a search can be shared or bookmarked.
+- **Product page** (`/items/:id`): details, stock, price and a photo that enlarges on click.
+- **Sign in** (`/sign-in`) and **create account** (`/sign-up`): return the visitor to the page they came from, with their own prices.
+
+Photos come from the `distributor-images` R2 bucket at `/images/<key>`, where the key is the product's `image_key`. JPG, PNG, WebP, AVIF and GIF are supported. A product without a photo shows a placeholder. To add one locally:
+
+```bash
+npx wrangler r2 object put distributor-images/items/tl-ham-16.jpg --local --file photo.jpg
+```
+
+---
+
 ## Order Lifecycle
 
 Once a purchase is submitted, the order moves through a defined set of states that both the customer and the administrator can track:
@@ -223,7 +278,19 @@ npm install          # installs Wrangler, Cloudflare's CLI
 npm run db:migrate   # create the local D1 database schema
 npm run db:seed      # load sample data
 npm run db:query -- "SELECT sku, name, stock FROM items"
+cargo test                  # unit tests (roles, validation, password format, cookies)
+npm run dev                 # build and run the site on http://localhost:8787
 ```
+
+Building needs a few tools, installed once:
+
+```bash
+rustup target add wasm32-unknown-unknown
+cargo install worker-build
+cargo install dioxus-cli --version 0.7.10 --locked   # keep in step with `dioxus` in Cargo.lock
+```
+
+Seeded accounts (`admin`, `jretail`, `hstore`, `corp-buyer`) all use the password `dev-password-123`; this is for local development only.
 
 No Cloudflare account is needed for local development. See [`db/README.md`](db/README.md) for details.
 
@@ -243,16 +310,27 @@ No Cloudflare account is needed for local development. See [`db/README.md`](db/R
 
 ## Roadmap
 
+**Done**
+
 - [x] Requirements gathering & role definitions
 - [x] Architecture & database design
 - [x] Database schema & migrations
-- [ ] Authentication & role-based access control
-- [ ] Product catalog & search
+- [x] Authentication & role-based access control
+  - [x] Sign-in and sign-up pages, and sign-out
+  - [x] Role permissions, and an admin API to manage users
+- [x] Product catalog & search
+  - [x] Search, category filter and prices per role
+  - [x] Catalog and product pages, with photos
+
+**To do**
+
+- [ ] Import the real product list and photos
 - [ ] Persistent shopping cart
 - [ ] Checkout & order lifecycle tracking
 - [ ] Order history & reorder
 - [ ] Corporate features: Excel bulk upload, repeat last order
 - [ ] Admin dashboard & low-stock alerts
+- [ ] Password reset
 - [ ] Deployment to Cloudflare
 
 ---
