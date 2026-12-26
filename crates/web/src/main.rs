@@ -1,14 +1,17 @@
 //! Browser frontend. Served by the Worker as static files, so API calls are
 //! same-origin and carry the session cookie automatically.
 
+mod account;
 mod api;
 mod catalog;
 mod item;
 mod query;
+mod session;
 mod ui;
 
 use dioxus::prelude::*;
 
+use account::{AccountMenu, SignIn, SignUp};
 use catalog::Catalog;
 use item::ItemDetails;
 use query::ListQuery;
@@ -21,8 +24,19 @@ pub enum Route {
     Catalog { query: ListQuery },
     #[route("/items/:id")]
     ItemDetails { id: i64 },
+    #[route("/sign-in")]
+    SignIn {},
+    #[route("/sign-up")]
+    SignUp {},
     #[route("/:..path")]
     NotFound { path: Vec<String> },
+}
+
+impl Route {
+    /// The catalog without any search or filter.
+    pub fn home() -> Self {
+        Route::Catalog { query: ListQuery::default() }
+    }
 }
 
 fn main() {
@@ -31,6 +45,7 @@ fn main() {
 
 #[component]
 fn App() -> Element {
+    session::use_session_provider();
     rsx! {
         document::Stylesheet { href: asset!("/assets/main.css") }
         Router::<Route> {}
@@ -41,7 +56,10 @@ fn App() -> Element {
 fn Shell() -> Element {
     rsx! {
         header { class: "site-header",
-            Link { to: Route::Catalog { query: ListQuery::default() }, class: "brand", "5H's Distributor" }
+            div { class: "site-header-inner",
+                Link { to: Route::home(), class: "brand", "5H's Distributor" }
+                AccountMenu {}
+            }
         }
         main { Outlet::<Route> {} }
     }
@@ -54,7 +72,7 @@ fn NotFound(path: Vec<String>) -> Element {
         div { class: "message",
             h1 { "Page not found" }
             p { "There is nothing at /{path.join(\"/\")}." }
-            Link { to: Route::Catalog { query: ListQuery::default() }, "Go to the catalog" }
+            Link { to: Route::home(), "Go to the catalog" }
         }
     }
 }

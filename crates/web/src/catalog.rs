@@ -5,7 +5,8 @@ use distributor_shared::catalog::{CatalogItem, ItemPage, MAX_QUERY_CHARS};
 use gloo_timers::future::TimeoutFuture;
 
 use crate::query::ListQuery;
-use crate::ui::{has_price, LoadFailed, Price, ProductImage, Stock};
+use crate::session::use_session;
+use crate::ui::{GuestNote, LoadFailed, Price, ProductImage, Stock};
 use crate::{api, Route};
 
 /// Pause in typing before a search is sent.
@@ -13,7 +14,11 @@ const SEARCH_DELAY_MS: u32 = 250;
 
 #[component]
 pub fn Catalog(query: ListQuery) -> Element {
-    let mut page = use_resource(use_reactive!(|query| async move { api::items(&query).await }));
+    let session = use_session();
+    let mut page = use_resource(use_reactive!(|query| {
+        session.changes(); // reload prices after signing in or out
+        async move { api::items(&query).await }
+    }));
     let loading = page.state().cloned() == UseResourceState::Pending;
 
     rsx! {
@@ -123,14 +128,11 @@ fn Results(query: ListQuery, result: ItemPage) -> Element {
         1 => "1 product".to_owned(),
         n => format!("{n} products"),
     };
-    let guest = !result.items.is_empty() && !result.items.iter().any(has_price);
 
     rsx! {
         p { class: "summary", role: "status",
             "{summary}"
-            if guest {
-                span { class: "guest-note", "Prices are shown to registered customers." }
-            }
+            GuestNote {}
         }
         if result.items.is_empty() {
             div { class: "message",
@@ -139,7 +141,7 @@ fn Results(query: ListQuery, result: ItemPage) -> Element {
                     Link { to: Route::Catalog { query: ListQuery { page: 1, ..query.clone() } }, "Go to the first page" }
                 } else {
                     p { "No products match. Try a shorter word or another category." }
-                    Link { to: Route::Catalog { query: ListQuery::default() }, "Show all products" }
+                    Link { to: Route::home(), "Show all products" }
                 }
             }
         }

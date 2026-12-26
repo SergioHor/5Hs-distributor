@@ -1,6 +1,7 @@
 //! Calls to the Worker API.
 
 use distributor_shared::catalog::{CatalogItem, Category, ItemPage};
+use distributor_shared::dto::{ApiError, LoginRequest, RegisterRequest, SessionView};
 use gloo_net::http::Request;
 
 use crate::query::ListQuery;
@@ -30,6 +31,40 @@ pub async fn item(id: i64) -> Result<CatalogItem, LoadError> {
 
 pub async fn categories() -> Result<Vec<Category>, LoadError> {
     get("/api/catalog/categories").await
+}
+
+pub async fn me() -> Result<SessionView, LoadError> {
+    get("/api/auth/me").await
+}
+
+const OFFLINE: &str = "We could not reach the server. Check your connection and try again.";
+
+/// Sends a form. The error is a message for the person who filled it in.
+async fn submit<B: serde::Serialize>(url: &str, body: &B) -> Result<SessionView, String> {
+    let request = Request::post(url).json(body).map_err(|_| OFFLINE.to_owned())?;
+    let response = request.send().await.map_err(|_| OFFLINE.to_owned())?;
+    if response.ok() {
+        return response.json().await.map_err(|_| OFFLINE.to_owned());
+    }
+    Err(match response.json::<ApiError>().await {
+        Ok(e) if response.status() < 500 => e.error,
+        _ => "Something went wrong on our side. Try again in a moment.".to_owned(),
+    })
+}
+
+pub async fn sign_in(body: &LoginRequest) -> Result<SessionView, String> {
+    submit("/api/auth/login", body).await
+}
+
+pub async fn sign_up(body: &RegisterRequest) -> Result<SessionView, String> {
+    submit("/api/auth/register", body).await
+}
+
+pub async fn sign_out() -> Result<(), LoadError> {
+    match Request::post("/api/auth/logout").send().await {
+        Ok(response) if response.ok() => Ok(()),
+        _ => Err(LoadError::Failed),
+    }
 }
 
 /// Address of a product photo from its storage key.

@@ -152,12 +152,13 @@ Handlers for later features guard themselves with one line, for example `auth::r
 
 ---
 
-## Catalog Pages & Photos
+## Website & Photos
 
 The frontend lives in `crates/web` and is served by the same Worker as the API.
 
 - **Catalog** (`/`): search as you type, category filter and paging. All three are kept in the address, so a search can be shared or bookmarked.
 - **Product page** (`/items/:id`): details, stock, price and a photo that enlarges on click.
+- **Sign in** (`/sign-in`) and **create account** (`/sign-up`): return the visitor to the page they came from, with their own prices.
 
 Photos come from the `distributor-images` R2 bucket at `/images/<key>`, where the key is the product's `image_key`. JPG, PNG, WebP, AVIF and GIF are supported. A product without a photo shows a placeholder. To add one locally:
 

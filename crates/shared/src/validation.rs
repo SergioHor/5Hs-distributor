@@ -6,19 +6,20 @@ pub const PASSWORD_MIN: usize = 10;
 /// Upper bound keeps PBKDF2 input and request size sane.
 pub const PASSWORD_MAX: usize = 128;
 pub const NAME_MAX: usize = 100;
+pub const ADDRESS_MAX: usize = 300;
 
 /// Letters, digits, `.`, `_` and `-`. Existing seed usernames such as
 /// `corp-buyer` must stay valid.
 pub fn username(value: &str) -> Result<(), &'static str> {
     let len = value.chars().count();
     if !(USERNAME_MIN..=USERNAME_MAX).contains(&len) {
-        return Err("username must be 3 to 32 characters");
+        return Err("Username must be 3 to 32 characters");
     }
     if !value
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
     {
-        return Err("username may only contain letters, digits, '.', '_' and '-'");
+        return Err("Username may only contain letters, digits, '.', '_' and '-'");
     }
     Ok(())
 }
@@ -26,10 +27,10 @@ pub fn username(value: &str) -> Result<(), &'static str> {
 pub fn password(value: &str) -> Result<(), &'static str> {
     let len = value.chars().count();
     if len < PASSWORD_MIN {
-        return Err("password must be at least 10 characters");
+        return Err("Password must be at least 10 characters");
     }
     if len > PASSWORD_MAX {
-        return Err("password must be at most 128 characters");
+        return Err("Password must be at most 128 characters");
     }
     Ok(())
 }
@@ -37,10 +38,46 @@ pub fn password(value: &str) -> Result<(), &'static str> {
 pub fn person_name(value: &str) -> Result<(), &'static str> {
     let trimmed = value.trim();
     if trimmed.is_empty() {
-        return Err("name must not be empty");
+        return Err("First and last name are required");
     }
     if trimmed.chars().count() > NAME_MAX {
-        return Err("name is too long");
+        return Err("First and last name must be at most 100 characters each");
+    }
+    Ok(())
+}
+
+/// Optional: blank counts as not given.
+pub fn address(value: &str) -> Result<(), &'static str> {
+    if value.trim().chars().count() > ADDRESS_MAX {
+        return Err("Address must be at most 300 characters");
+    }
+    Ok(())
+}
+
+/// Optional: blank counts as not given. Otherwise a real `YYYY-MM-DD` date.
+pub fn birthday(value: &str) -> Result<(), &'static str> {
+    const ERROR: &str = "Birthday must be a valid date (YYYY-MM-DD)";
+    let value = value.trim();
+    if value.is_empty() {
+        return Ok(());
+    }
+    let digits_and_dashes = value.len() == 10
+        && value.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() });
+    if !digits_and_dashes {
+        return Err(ERROR);
+    }
+    let number = |range: std::ops::Range<usize>| value[range].parse::<u32>().unwrap_or(0);
+    let (year, month, day) = (number(0..4), number(5..7), number(8..10));
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => 0,
+    };
+    if year < 1900 || day == 0 || day > days {
+        return Err(ERROR);
     }
     Ok(())
 }
@@ -64,6 +101,22 @@ mod tests {
         assert!(password("short").is_err());
         assert!(password("exactly-10").is_ok());
         assert!(password(&"p".repeat(129)).is_err());
+    }
+
+    #[test]
+    fn birthdays() {
+        for ok in ["", "  ", "1992-09-30", "2000-02-29", "2024-02-29"] {
+            assert!(birthday(ok).is_ok(), "{ok:?}");
+        }
+        for bad in ["1900-02-29", "2023-02-29", "1992-13-01", "1992-00-10", "1992-04-31", "1899-01-01", "30/09/1992", "1992-9-30", "1992-09-3é", "+992-09-30"] {
+            assert!(birthday(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn addresses() {
+        assert!(address("22 Elm St").is_ok());
+        assert!(address(&"x".repeat(301)).is_err());
     }
 
     #[test]

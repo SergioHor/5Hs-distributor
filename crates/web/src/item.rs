@@ -8,12 +8,17 @@ use web_sys::HtmlDialogElement;
 
 use crate::api::{self, image_url, LoadError};
 use crate::query::ListQuery;
-use crate::ui::{has_price, LoadFailed, Price, ProductImage, Stock};
+use crate::session::use_session;
+use crate::ui::{GuestNote, LoadFailed, Price, ProductImage, Stock};
 use crate::Route;
 
 #[component]
 pub fn ItemDetails(id: i64) -> Element {
-    let mut item = use_resource(use_reactive!(|id| async move { api::item(id).await }));
+    let session = use_session();
+    let mut item = use_resource(use_reactive!(|id| {
+        session.changes(); // reload the price after signing in or out
+        async move { api::item(id).await }
+    }));
     let content = match &*item.read() {
         None => rsx! { p { role: "status", "Loading product" } },
         Some(Err(LoadError::NotFound)) => rsx! {
@@ -42,7 +47,7 @@ fn BackToCatalog() -> Element {
         if nav.can_go_back() {
             button { r#type: "button", class: "back", onclick: move |_| nav.go_back(), "Back to results" }
         } else {
-            Link { class: "back", to: Route::Catalog { query: ListQuery::default() }, "All products" }
+            Link { class: "back", to: Route::home(), "All products" }
         }
     }
 }
@@ -96,9 +101,7 @@ fn Details(item: CatalogItem) -> Element {
                 h1 { "{item.name}" }
                 p { class: "sku", "Product code {item.sku}" }
                 Price { item: item.clone() }
-                if !has_price(&item) {
-                    p { class: "guest-note", "Prices are shown to registered customers." }
-                }
+                GuestNote {}
                 Stock { count: item.stock }
                 if let Some(description) = &item.description {
                     p { class: "description", "{description}" }

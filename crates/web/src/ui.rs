@@ -4,7 +4,9 @@ use dioxus::prelude::*;
 use distributor_shared::catalog::CatalogItem;
 use distributor_shared::format;
 
+use crate::account::SignInLink;
 use crate::api::image_url;
+use crate::session::{use_session, SessionState};
 
 /// A product photo, or a neutral placeholder when there is none or it fails
 /// to load. `onmissing` fires in the second case.
@@ -42,10 +44,17 @@ pub fn Stock(count: i64) -> Element {
 /// administrators, or nothing for guests.
 #[component]
 pub fn Price(item: CatalogItem) -> Element {
+    let session = use_session();
     if let Some(cents) = item.price_cents {
         return rsx! { span { class: "price", {format::price(cents)} } };
     }
-    let Some(tiers) = item.tier_prices else { return rsx! {} };
+    let Some(tiers) = item.tier_prices else {
+        // A signed-in customer without a price: none has been set for them.
+        return match session.state() {
+            SessionState::SignedIn(_) => rsx! { span { class: "guest-note", "Ask us for a price" } },
+            _ => rsx! {},
+        };
+    };
     let rows = [("Retail", tiers.retail), ("Trade", tiers.hardware_store), ("Contract", tiers.corporate)];
     rsx! {
         dl { class: "tier-prices",
@@ -59,8 +68,18 @@ pub fn Price(item: CatalogItem) -> Element {
     }
 }
 
-pub fn has_price(item: &CatalogItem) -> bool {
-    item.price_cents.is_some() || item.tier_prices.is_some()
+/// Tells guests how to see prices. Empty for everyone else.
+#[component]
+pub fn GuestNote() -> Element {
+    if !use_session().is_guest() {
+        return rsx! {};
+    }
+    rsx! {
+        span { class: "guest-note",
+            SignInLink { "Sign in" }
+            " to see your prices."
+        }
+    }
 }
 
 #[component]

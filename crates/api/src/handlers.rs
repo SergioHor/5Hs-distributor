@@ -35,6 +35,8 @@ fn check_account(account: &RegisterRequest) -> ApiResult<()> {
         .and_then(|_| validation::password(&account.password))
         .and_then(|_| validation::person_name(&account.first_name))
         .and_then(|_| validation::person_name(&account.last_name))
+        .and_then(|_| validation::address(account.address.as_deref().unwrap_or_default()))
+        .and_then(|_| validation::birthday(account.birthday.as_deref().unwrap_or_default()))
         .map_err(|m| ApiErr::BadRequest(m.into()))
 }
 
