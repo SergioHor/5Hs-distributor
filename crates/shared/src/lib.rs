@@ -1,0 +1,12 @@
+//! Types and rules shared by the Worker API and the Dioxus frontend.
+//!
+//! Nothing here touches the network, the database or Web Crypto, so all of it
+//! is unit-tested natively with `cargo test`.
+
+pub mod cookie;
+pub mod credentials;
+pub mod dto;
+pub mod role;
+pub mod validation;
+
+pub use role::{Capability, Role, Tier};

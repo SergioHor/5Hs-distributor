@@ -19,12 +19,14 @@ npm run db:migrations:list
 
 | Table          | Purpose |
 |----------------|---------|
-| `users`        | Accounts, password hash, and `role` (`retail`, `hardware_store`, `corporate`, `admin`). The role decides permissions and price tier. |
+| `users`        | Accounts, PBKDF2 password hash (`pbkdf2-sha256$iterations$salt$key`), `is_active` flag, and `role` (`retail`, `hardware_store`, `corporate`, `admin`). The role decides permissions and price tier. |
 | `categories`   | Product categories used for filtering and search. |
 | `suppliers`    | Suppliers that items are sourced from. |
 | `items`        | Catalog: SKU, name, description, image key, stock. Soft-hidden with `is_active = 0` so old orders stay valid. |
 | `item_prices`  | One price per item per tier. Guests have no tier and never receive prices. |
 | `cart_items`   | Server-side shopping cart: one per user, shared across devices. |
+| `sessions`     | Server-side login sessions. Stores the SHA-256 hash of the cookie token, never the token. |
+| `login_failures` | Recent failed sign-ins, used to lock a username for 15 minutes after 5 failures. |
 | `orders`       | Orders and their lifecycle status. |
 | `order_items`  | Order lines with a **price snapshot** taken at purchase time. |
 

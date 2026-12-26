@@ -1,5 +1,10 @@
 name = "distributor-api"
 compatibility_date = "2026-11-01"
+main = "crates/api/build/worker/shim.mjs"
+
+[build]
+command = "cd crates/api && worker-build --release"
+watch_dir = ["crates/api/src", "crates/shared/src"]
 
 # Cloudflare D1 (SQL database), free tier.
 # Local development uses a SQLite file under .wrangler/ and needs no Cloudflare account.
