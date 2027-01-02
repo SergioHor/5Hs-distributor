@@ -74,6 +74,7 @@ The platform uses **role-based access control (RBAC)**. A user's role decides wh
 | Repeat last order                   |  ❌   |   ❌   |       ❌       |    ✅     |  —    |
 | Manage products, tags & users       |  ❌   |   ❌   |       ❌       |    ❌     |  ✅   |
 | Low-stock dashboard                 |  ❌   |   ❌   |       ❌       |    ❌     |  ✅   |
+| Manage customers' orders            |  ❌   |   ❌   |       ❌       |    ❌     |  ✅   |
 
 **Role descriptions**
 
@@ -81,7 +82,7 @@ The platform uses **role-based access control (RBAC)**. A user's role decides wh
 - **Retail:** registered individual customer, sees standard retail prices.
 - **Hardware Store:** registered reseller (the distributor's core B2B customer), sees trade prices.
 - **Corporate:** business account with negotiated contract prices and bulk-ordering tools.
-- **Administrator:** internal staff who manage the catalog, users, and pricing tiers.
+- **Administrator:** internal staff who manage the catalog, users, pricing tiers and customers' orders.
 
 > A user's pricing tier is an internal attribute that only administrators can see and change.
 
@@ -128,6 +129,7 @@ flowchart LR
 | `POST /api/auth/login` | Guest | Sign in |
 | `POST /api/auth/logout` | Anyone | End the session |
 | `GET /api/auth/me` | Signed in | Current user and what they can do (never the role or tier) |
+| `PUT /api/auth/me` | Signed in | Change one's own phone and address |
 | `GET /api/admin/users` | Admin | List users |
 | `POST /api/admin/users` | Admin | Create a user with any role |
 | `PATCH /api/admin/users/:id` | Admin | Change role or enable/disable |
@@ -149,6 +151,65 @@ Handlers for later features guard themselves with one line, for example `auth::r
 - **Search** covers product name and SKU, ignores accents, and matches the start of each word: `cord dri` finds "Cordless Drill". Every word must match.
 - **Prices depend on the session.** Guests get no price field, customers get `price_cents` for their own tier, and administrators get `tier_prices` with all three. Prices a caller may not see are never read from the database.
 - Hidden items (`is_active = 0`) are never returned.
+
+---
+
+## Shopping Cart
+
+The cart belongs to the account, so it is the same on every computer. It never expires: products stay until the customer removes them, empties the cart or places the order.
+
+| Endpoint | Purpose |
+|----------|---------|
+| `GET /api/cart` | The whole cart, with current prices and stock |
+| `POST /api/cart/items/:id` | Add `{"quantity": n}` more of a product |
+| `PUT /api/cart/items/:id` | Set the quantity to `{"quantity": n}` |
+| `DELETE /api/cart/items/:id` | Remove a product |
+| `DELETE /api/cart` | Empty the cart |
+
+Customers only; administrators have no cart. Every request answers with the whole cart.
+
+- **Stock is checked, not reserved.** Nobody can add more than there is, but a product in a cart can still sell out. It then stays in the cart with a notice and is left out of the total.
+- **Reminder:** if the cart sits unchanged for 30 minutes, the site tells the customer they still have products in it, either on the open page or the next time they visit. Browsers do not allow a custom message while a page is closing. Placing the order empties the cart and so ends the reminder.
+- **Prices are today's prices** until the order is placed.
+- **Two computers at once are safe.** Each change checks the stock and saves in a single statement, and an open page refreshes when the customer returns to it.
+
+---
+
+## Checkout & Orders
+
+"Buy" on the cart page asks for pickup or delivery, then places the order. Online payment is planned; until it is added, customers pay when they receive or collect the order.
+
+| Endpoint | Purpose |
+|----------|---------|
+| `POST /api/orders` | Buy everything in the cart |
+| `GET /api/orders` | The customer's own orders, newest first (up to 100) |
+| `GET /api/orders/:id` | One order with its products and status |
+| `POST /api/orders/:id/cancel` | Cancel an order |
+| `POST /api/orders/:id/reorder` | Put a past order's products back in the cart |
+
+- **All or nothing.** Placing an order records it, takes the products out of stock and empties the cart in one transaction. If anything fails, nothing changes.
+- **Customers buy exactly what they saw.** If a product, quantity, price or the stock changed since the cart was shown, the order is refused and the cart shows what is different.
+- **No double orders.** Each purchase carries a key, so repeating a request after a lost connection returns the first order.
+- **Prices are fixed** in the order. Later price changes do not affect it.
+- **Stock drops when the order is placed**, not when it is confirmed, so two customers can never buy the same units.
+- **Cancelling:** customers can cancel until packing starts (Pending Confirmation or Forthcoming). The products go back in stock in the same step, once. A cancelled order is final; it is marked by `cancelled_at` and keeps the status it had.
+- **Delivery address:** it starts from the one in the account and is copied into the order. If the account has none, the first one used is saved.
+- **Phone number:** optional in the account, required to buy. It works like the delivery address: copied into the order, where administrators see it, and saved if the account has none. Customers change both under their name in the header (`/account`).
+- **Order again** fills the cart from any past order, at today's prices and as far as the stock allows, and says what is missing. It never places an order. A product already in the cart keeps the larger quantity, so pressing it twice does not double anything.
+
+### Managing orders
+
+Administrators work from **Customer orders** (`/admin/orders`). It lists open orders, longest waiting first, with a filter and a count for every state, and looks for new orders every minute. An order's page shows the customer, their phone number, the address and the products, and moves the order along.
+
+| Endpoint | Purpose |
+|----------|---------|
+| `GET /api/admin/orders?show=&page=` | Orders, 50 per page. `show` is `open` (default), a state such as `ready`, or `cancelled` |
+| `GET /api/admin/orders/:id` | One order with its customer and products |
+| `POST /api/admin/orders/:id/status` | Move it, with `{"from": "ready", "to": "pending_payment"}` |
+| `POST /api/admin/orders/:id/cancel` | Cancel it and return the stock |
+
+- **One step at a time**, forward, or back to undo a mistake. The request names the state the administrator saw, so two administrators pressing the same button move the order only once.
+- **Administrators can cancel** until the products leave (up to Ready). After that the products are no longer on the shelf, so the stock must not go back up.
 
 ---
 
@@ -217,6 +278,7 @@ erDiagram
         text first_name
         text last_name
         text address
+        text phone
         text birthday
         text role "retail | hardware_store | corporate | admin"
     }
@@ -318,16 +380,28 @@ No Cloudflare account is needed for local development. See [`db/README.md`](db/R
 - [x] Authentication & role-based access control
   - [x] Sign-in and sign-up pages, and sign-out
   - [x] Role permissions, and an admin API to manage users
+  - [x] Phone number and address, which customers can change themselves
 - [x] Product catalog & search
   - [x] Search, category filter and prices per role
   - [x] Catalog and product pages, with photos
+- [x] Persistent shopping cart
+  - [x] Saved in the account and shared between computers
+  - [x] Change quantities, remove products, empty the cart
+  - [x] Reminder about an unfinished purchase after 30 minutes
+- [x] Checkout
+  - [x] Buy button, which places the order and empties the cart
+  - [x] Order list and order page with its progress
+  - [x] Pickup or delivery
+  - [x] Customers can cancel, which returns the stock
+  - [x] Order again from a past order
+- [x] Order lifecycle
+  - [x] Admin screen with all customers' orders, filtered by state
+  - [x] Confirm orders, move them forward or back, and cancel them
 
 **To do**
 
 - [ ] Import the real product list and photos
-- [ ] Persistent shopping cart
-- [ ] Checkout & order lifecycle tracking
-- [ ] Order history & reorder
+- [ ] Online payment
 - [ ] Corporate features: Excel bulk upload, repeat last order
 - [ ] Admin dashboard & low-stock alerts
 - [ ] Password reset

@@ -1,12 +1,16 @@
 //! Cloudflare Worker entry point: routing and cross-cutting request checks.
 
+mod admin_orders;
 mod auth;
+mod cart;
 mod catalog;
 mod db;
 mod error;
 mod handlers;
 mod images;
+mod orders;
 mod password;
+mod reorder;
 mod webcrypto;
 
 use error::{ApiErr, ApiResult};
@@ -51,10 +55,28 @@ async fn route(req: Request, env: Env) -> ApiResult<Response> {
         (Method::Post, ["api", "auth", "register"]) => handlers::register(req, &db, secure).await,
         (Method::Post, ["api", "auth", "logout"]) => handlers::logout(req, &db, secure).await,
         (Method::Get, ["api", "auth", "me"]) => handlers::me(req, &db).await,
+        (Method::Put, ["api", "auth", "me"]) => handlers::update_me(req, &db).await,
 
         (Method::Get, ["api", "catalog", "items"]) => catalog::list_items(req, &db, &url).await,
         (Method::Get, ["api", "catalog", "items", id]) => catalog::get_item(req, &db, id).await,
         (Method::Get, ["api", "catalog", "categories"]) => catalog::list_categories(&db).await,
+
+        (Method::Get, ["api", "cart"]) => cart::get(req, &db).await,
+        (Method::Delete, ["api", "cart"]) => cart::clear(req, &db).await,
+        (Method::Post, ["api", "cart", "items", id]) => cart::change(req, &db, id, cart::Change::Add).await,
+        (Method::Put, ["api", "cart", "items", id]) => cart::change(req, &db, id, cart::Change::Set).await,
+        (Method::Delete, ["api", "cart", "items", id]) => cart::remove(req, &db, id).await,
+
+        (Method::Post, ["api", "orders"]) => orders::place(req, &db).await,
+        (Method::Get, ["api", "orders"]) => orders::list(req, &db).await,
+        (Method::Post, ["api", "orders", id, "cancel"]) => orders::cancel(req, &db, id).await,
+        (Method::Post, ["api", "orders", id, "reorder"]) => reorder::reorder(req, &db, id).await,
+        (Method::Get, ["api", "orders", id]) => orders::get(req, &db, id).await,
+
+        (Method::Get, ["api", "admin", "orders"]) => admin_orders::list(req, &db, &url).await,
+        (Method::Get, ["api", "admin", "orders", id]) => admin_orders::get(req, &db, id).await,
+        (Method::Post, ["api", "admin", "orders", id, "status"]) => admin_orders::change_status(req, &db, id).await,
+        (Method::Post, ["api", "admin", "orders", id, "cancel"]) => admin_orders::cancel(req, &db, id).await,
 
         (Method::Get, ["api", "admin", "users"]) => handlers::admin_list_users(req, &db).await,
         (Method::Post, ["api", "admin", "users"]) => handlers::admin_create_user(req, &db).await,

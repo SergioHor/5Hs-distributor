@@ -77,7 +77,7 @@ pub fn GuestNote() -> Element {
     rsx! {
         span { class: "guest-note",
             SignInLink { "Sign in" }
-            " to see your prices."
+            " to see your prices and order."
         }
     }
 }

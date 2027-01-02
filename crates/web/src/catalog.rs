@@ -4,6 +4,7 @@ use dioxus::prelude::*;
 use distributor_shared::catalog::{CatalogItem, ItemPage, MAX_QUERY_CHARS};
 use gloo_timers::future::TimeoutFuture;
 
+use crate::cart::AddToCart;
 use crate::query::ListQuery;
 use crate::session::use_session;
 use crate::ui::{GuestNote, LoadFailed, Price, ProductImage, Stock};
@@ -167,16 +168,19 @@ fn Results(query: ListQuery, result: ItemPage) -> Element {
 #[component]
 fn Card(item: CatalogItem) -> Element {
     rsx! {
-        Link { to: Route::ItemDetails { id: item.id }, class: "card",
-            div { class: "photo", ProductImage { image_key: item.image_key.clone(), alt: "" } }
-            div { class: "card-body",
-                h2 { "{item.name}" }
-                span { class: "sku", "{item.sku}" }
-                div { class: "card-foot",
-                    Price { item: item.clone() }
-                    Stock { count: item.stock }
+        div { class: "card",
+            Link { to: Route::ItemDetails { id: item.id }, class: "card-link",
+                div { class: "photo", ProductImage { image_key: item.image_key.clone(), alt: "" } }
+                div { class: "card-body",
+                    h2 { "{item.name}" }
+                    span { class: "sku", "{item.sku}" }
+                    div { class: "card-foot",
+                        Price { item: item.clone() }
+                        Stock { count: item.stock }
+                    }
                 }
             }
+            AddToCart { item }
         }
     }
 }

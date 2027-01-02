@@ -2,6 +2,7 @@
 
 use dioxus::prelude::*;
 use distributor_shared::dto::SessionView;
+use distributor_shared::Capability;
 
 use crate::{api, Route};
 
@@ -30,6 +31,40 @@ impl Session {
 
     pub fn is_guest(&self) -> bool {
         *self.state.read() == SessionState::Guest
+    }
+
+    pub fn can(&self, capability: Capability) -> bool {
+        matches!(&*self.state.read(), SessionState::SignedIn(user) if user.can(capability))
+    }
+
+    /// The delivery address saved in the account.
+    pub fn address(&self) -> Option<String> {
+        self.user().and_then(|user| user.address)
+    }
+
+    /// The phone number saved in the account.
+    pub fn phone(&self) -> Option<String> {
+        self.user().and_then(|user| user.phone)
+    }
+
+    fn user(&self) -> Option<SessionView> {
+        match &*self.state.read() {
+            SessionState::SignedIn(user) => Some(user.clone()),
+            _ => None,
+        }
+    }
+
+    /// Mirrors the server, which saves the first address and phone used.
+    pub fn details_used(mut self, address: Option<String>, phone: Option<String>) {
+        if let SessionState::SignedIn(user) = &mut *self.state.write() {
+            user.address = user.address.take().or(address);
+            user.phone = user.phone.take().or(phone);
+        }
+    }
+
+    /// The user changed their own details.
+    pub fn updated(mut self, user: SessionView) {
+        self.state.set(SessionState::SignedIn(user));
     }
 
     pub fn changes(&self) -> u32 {
