@@ -1,8 +1,12 @@
 //! Orders and their lifecycle.
 
+use std::fmt;
+use std::str::FromStr;
+
 use serde::{Deserialize, Serialize};
 
 use crate::validation;
+use crate::Role;
 
 /// In the order they happen. Matches the check constraint on `orders.status`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
@@ -25,6 +29,31 @@ impl OrderStatus {
         OrderStatus::PendingPayment,
         OrderStatus::Paid,
     ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            OrderStatus::PendingConfirmation => "pending_confirmation",
+            OrderStatus::Forthcoming => "forthcoming",
+            OrderStatus::AlmostReady => "almost_ready",
+            OrderStatus::Ready => "ready",
+            OrderStatus::PendingPayment => "pending_payment",
+            OrderStatus::Paid => "paid",
+        }
+    }
+
+    pub fn next(self) -> Option<Self> {
+        Self::ALL.into_iter().find(|s| *s > self)
+    }
+
+    pub fn previous(self) -> Option<Self> {
+        Self::ALL.into_iter().rev().find(|s| *s < self)
+    }
+
+    /// Until the products leave, an administrator can still cancel. After
+    /// that they are not on the shelf, so the stock must not go back up.
+    pub fn admin_can_cancel(self) -> bool {
+        self <= OrderStatus::Ready
+    }
 
     pub fn label(self) -> &'static str {
         match self {
@@ -151,6 +180,140 @@ pub struct OrderView {
     pub lines: Vec<OrderLine>,
 }
 
+pub const ADMIN_PAGE_SIZE: i64 = 50;
+
+/// Which orders an administrator is looking at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
+#[serde(try_from = "String", into = "String")]
+pub enum OrderFilter {
+    /// Everything that still needs work: not paid and not cancelled.
+    #[default]
+    Open,
+    Status(OrderStatus),
+    Cancelled,
+}
+
+impl OrderFilter {
+    pub const ALL: [OrderFilter; 8] = [
+        OrderFilter::Open,
+        OrderFilter::Status(OrderStatus::PendingConfirmation),
+        OrderFilter::Status(OrderStatus::Forthcoming),
+        OrderFilter::Status(OrderStatus::AlmostReady),
+        OrderFilter::Status(OrderStatus::Ready),
+        OrderFilter::Status(OrderStatus::PendingPayment),
+        OrderFilter::Status(OrderStatus::Paid),
+        OrderFilter::Cancelled,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            OrderFilter::Open => "All open",
+            OrderFilter::Status(s) => s.label(),
+            OrderFilter::Cancelled => "Cancelled",
+        }
+    }
+
+    pub fn includes(self, status: OrderStatus, cancelled: bool) -> bool {
+        match self {
+            OrderFilter::Open => !cancelled && status != OrderStatus::Paid,
+            OrderFilter::Status(s) => !cancelled && status == s,
+            OrderFilter::Cancelled => cancelled,
+        }
+    }
+
+    /// Nothing left to do for these.
+    pub fn is_closed(self) -> bool {
+        matches!(self, OrderFilter::Cancelled | OrderFilter::Status(OrderStatus::Paid))
+    }
+}
+
+impl fmt::Display for OrderFilter {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            OrderFilter::Open => "open",
+            OrderFilter::Status(s) => s.as_str(),
+            OrderFilter::Cancelled => "cancelled",
+        })
+    }
+}
+
+impl FromStr for OrderFilter {
+    type Err = &'static str;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Self::ALL.into_iter().find(|f| f.to_string() == s).ok_or("unknown order filter")
+    }
+}
+
+impl TryFrom<String> for OrderFilter {
+    type Error = &'static str;
+    fn try_from(s: String) -> Result<Self, Self::Error> {
+        s.parse()
+    }
+}
+
+impl From<OrderFilter> for String {
+    fn from(f: OrderFilter) -> Self {
+        f.to_string()
+    }
+}
+
+/// Who placed an order. For administrators only: it includes the role.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct Customer {
+    pub id: i64,
+    pub username: String,
+    pub first_name: String,
+    pub last_name: String,
+    pub role: Role,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct AdminOrderSummary {
+    #[serde(flatten)]
+    pub summary: OrderSummary,
+    pub customer: Customer,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct AdminOrderView {
+    #[serde(flatten)]
+    pub order: AdminOrderSummary,
+    pub lines: Vec<OrderLine>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct FilterCount {
+    pub show: OrderFilter,
+    pub orders: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct AdminOrderPage {
+    pub orders: Vec<AdminOrderSummary>,
+    /// Number of orders behind every filter, in display order.
+    pub counts: Vec<FilterCount>,
+}
+
+impl AdminOrderPage {
+    pub fn count(&self, show: OrderFilter) -> i64 {
+        self.counts.iter().find(|c| c.show == show).map_or(0, |c| c.orders)
+    }
+}
+
+/// Body of `POST /api/admin/orders/:id/status`.
+#[derive(Debug, Clone, Copy, Deserialize, Serialize)]
+pub struct ChangeStatus {
+    /// The status the administrator saw when deciding.
+    pub from: OrderStatus,
+    pub to: OrderStatus,
+}
+
+impl ChangeStatus {
+    pub fn is_one_step(&self) -> bool {
+        self.from.next() == Some(self.to) || self.from.previous() == Some(self.to)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -163,6 +326,41 @@ mod tests {
             r#""pending_confirmation" "forthcoming" "almost_ready" "ready" "pending_payment" "paid""#
         );
         assert!(OrderStatus::ALL.windows(2).all(|w| w[0] < w[1]));
+    }
+
+    #[test]
+    fn status_text_and_steps() {
+        for s in OrderStatus::ALL {
+            assert_eq!(serde_json::to_string(&s).unwrap(), format!("\"{}\"", s.as_str()));
+        }
+        assert_eq!(OrderStatus::PendingConfirmation.previous(), None);
+        assert_eq!(OrderStatus::PendingConfirmation.next(), Some(OrderStatus::Forthcoming));
+        assert_eq!(OrderStatus::Ready.previous(), Some(OrderStatus::AlmostReady));
+        assert_eq!(OrderStatus::Paid.next(), None);
+        let step = |from, to| ChangeStatus { from, to }.is_one_step();
+        assert!(step(OrderStatus::Ready, OrderStatus::PendingPayment) && step(OrderStatus::Paid, OrderStatus::PendingPayment));
+        assert!(!step(OrderStatus::Ready, OrderStatus::Ready) && !step(OrderStatus::Forthcoming, OrderStatus::Paid));
+    }
+
+    #[test]
+    fn admins_cancel_until_the_products_leave() {
+        let allowed: Vec<bool> = OrderStatus::ALL.iter().map(|s| s.admin_can_cancel()).collect();
+        assert_eq!(allowed, [true, true, true, true, false, false]);
+    }
+
+    #[test]
+    fn filters() {
+        for f in OrderFilter::ALL {
+            assert_eq!(f.to_string().parse(), Ok(f));
+        }
+        assert!("everything".parse::<OrderFilter>().is_err());
+        // Every order is either open, paid or cancelled, never two of them.
+        for status in OrderStatus::ALL {
+            for cancelled in [false, true] {
+                let groups = [OrderFilter::Open, OrderFilter::Status(OrderStatus::Paid), OrderFilter::Cancelled];
+                assert_eq!(groups.iter().filter(|f| f.includes(status, cancelled)).count(), 1);
+            }
+        }
     }
 
     #[test]

@@ -3,6 +3,7 @@
 use dioxus::prelude::*;
 use distributor_shared::Capability;
 use distributor_shared::dto::{LoginRequest, RegisterRequest};
+use distributor_shared::order::OrderFilter;
 use distributor_shared::validation::{ADDRESS_MAX, NAME_MAX, PASSWORD_MAX, PASSWORD_MIN, USERNAME_MAX, USERNAME_MIN};
 
 use crate::cart::CartLink;
@@ -45,6 +46,9 @@ pub fn AccountMenu() -> Element {
                     CartLink {}
                     if session.can(Capability::ViewOrderHistory) {
                         Link { to: Route::OrdersPage {}, "Orders" }
+                    }
+                    if session.can(Capability::ManageOrders) {
+                        Link { to: Route::AdminOrders { show: OrderFilter::Open, page: 1 }, "Customer orders" }
                     }
                     span { class: "account-name", "{user.first_name} {user.last_name}" }
                     if failed() {

@@ -3,7 +3,9 @@
 use distributor_shared::cart::{CartQuantity, CartView};
 use distributor_shared::catalog::{CatalogItem, Category, ItemPage};
 use distributor_shared::dto::{ApiError, LoginRequest, RegisterRequest, SessionView};
-use distributor_shared::order::{OrderSummary, OrderView, PlaceOrder};
+use distributor_shared::order::{
+    AdminOrderPage, AdminOrderView, ChangeStatus, OrderFilter, OrderSummary, OrderView, PlaceOrder,
+};
 use gloo_net::http::Request;
 
 use crate::query::ListQuery;
@@ -133,6 +135,22 @@ pub async fn orders() -> Result<Vec<OrderSummary>, LoadError> {
 
 pub async fn order(id: i64) -> Result<OrderView, LoadError> {
     get(&format!("/api/orders/{id}")).await
+}
+
+pub async fn admin_orders(show: OrderFilter, page: u32) -> Result<AdminOrderPage, LoadError> {
+    get(&format!("/api/admin/orders?show={show}&page={page}")).await
+}
+
+pub async fn admin_order(id: i64) -> Result<AdminOrderView, LoadError> {
+    get(&format!("/api/admin/orders/{id}")).await
+}
+
+pub async fn change_status(id: i64, change: &ChangeStatus) -> Result<AdminOrderView, Failure> {
+    send(Request::post(&format!("/api/admin/orders/{id}/status")).json(change)).await
+}
+
+pub async fn admin_cancel_order(id: i64) -> Result<AdminOrderView, Failure> {
+    send(Request::post(&format!("/api/admin/orders/{id}/cancel")).build()).await
 }
 
 pub async fn sign_out() -> Result<(), LoadError> {

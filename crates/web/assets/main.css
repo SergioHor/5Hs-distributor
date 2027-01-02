@@ -164,9 +164,17 @@ textarea { width: 100%; padding: 0.6rem 0.7rem; font: inherit; border: 1px solid
 .fulfilment h2 { font-size: 1.05rem; }
 .address { white-space: pre-line; overflow-wrap: anywhere; }
 .cancelled { padding: 0.8rem 1rem; background: #fbeae7; border: 1px solid var(--alert); border-radius: 4px; }
-.cancel-order { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
-.cancel-order button { padding: 0.45rem 0.8rem; background: var(--paper); border: 1px solid #7b868d; border-radius: 4px; cursor: pointer; }
-.cancel-order button.danger { background: var(--alert); border-color: var(--alert); color: #fff; }
+.order-filters { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.order-filters a { padding: 0.45rem 0.75rem; background: var(--paper); border: 1px solid var(--line); border-radius: 4px; color: var(--ink); text-decoration: none; }
+.order-filters a:hover { border-color: var(--ink); }
+.order-filters a[aria-current] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.order-filters .count { font-variant-numeric: tabular-nums; opacity: 0.75; }
+.nowrap { white-space: nowrap; }
+.order-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem 2rem; }
+.order-facts h2 { font-size: 1.05rem; }
+.cancel-order, .order-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.cancel-order button, .order-actions button:not(.primary) { padding: 0.45rem 0.8rem; background: var(--paper); border: 1px solid #7b868d; border-radius: 4px; cursor: pointer; }
+.cancel-order button.danger, .order-actions button.danger:not(.primary) { background: var(--alert); border-color: var(--alert); color: #fff; }
 
 .orders { max-width: 60rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .orders > a { justify-self: start; }

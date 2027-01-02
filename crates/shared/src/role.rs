@@ -36,10 +36,11 @@ pub enum Capability {
     RepeatLastOrder,
     ManageCatalogAndUsers,
     ViewLowStock,
+    ManageOrders,
 }
 
 impl Capability {
-    pub const ALL: [Capability; 8] = [
+    pub const ALL: [Capability; 9] = [
         Capability::BrowseCatalog,
         Capability::ViewPrices,
         Capability::UseCart,
@@ -48,6 +49,7 @@ impl Capability {
         Capability::RepeatLastOrder,
         Capability::ManageCatalogAndUsers,
         Capability::ViewLowStock,
+        Capability::ManageOrders,
     ];
 }
 
@@ -60,6 +62,16 @@ impl Role {
             Role::HardwareStore => "hardware_store",
             Role::Corporate => "corporate",
             Role::Admin => "admin",
+        }
+    }
+
+    /// For administrators only: customers never see their own role.
+    pub fn label(self) -> &'static str {
+        match self {
+            Role::Retail => "Retail",
+            Role::HardwareStore => "Hardware store",
+            Role::Corporate => "Corporate",
+            Role::Admin => "Administrator",
         }
     }
 
@@ -85,7 +97,7 @@ impl Role {
             BrowseCatalog | ViewPrices => true,
             UseCart | ViewOrderHistory => self != Role::Admin,
             BulkOrder | RepeatLastOrder => self == Role::Corporate,
-            ManageCatalogAndUsers | ViewLowStock => self == Role::Admin,
+            ManageCatalogAndUsers | ViewLowStock | ManageOrders => self == Role::Admin,
         }
     }
 }
@@ -141,6 +153,7 @@ mod tests {
             (RepeatLastOrder, false, false, true, false),
             (ManageCatalogAndUsers, false, false, false, true),
             (ViewLowStock, false, false, false, true),
+            (ManageOrders, false, false, false, true),
         ];
         for (cap, r, h, c, a) in rows {
             assert_eq!(Role::Retail.can(cap), r, "retail {cap:?}");
@@ -153,7 +166,7 @@ mod tests {
     #[test]
     fn guests_only_browse() {
         assert!(guest_can(BrowseCatalog));
-        for cap in [ViewPrices, UseCart, ViewOrderHistory, BulkOrder, RepeatLastOrder, ManageCatalogAndUsers, ViewLowStock] {
+        for cap in [ViewPrices, UseCart, ViewOrderHistory, BulkOrder, RepeatLastOrder, ManageCatalogAndUsers, ViewLowStock, ManageOrders] {
             assert!(!guest_can(cap), "{cap:?}");
         }
     }

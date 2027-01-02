@@ -2,6 +2,7 @@
 //! same-origin and carry the session cookie automatically.
 
 mod account;
+mod admin;
 mod api;
 mod cart;
 mod catalog;
@@ -12,8 +13,10 @@ mod session;
 mod ui;
 
 use dioxus::prelude::*;
+use distributor_shared::order::OrderFilter;
 
 use account::{AccountMenu, SignIn, SignUp};
+use admin::{AdminOrder, AdminOrders};
 use cart::{CartPage, CartReminder};
 use catalog::Catalog;
 use item::ItemDetails;
@@ -34,6 +37,10 @@ pub enum Route {
     OrdersPage {},
     #[route("/orders/:id")]
     OrderPage { id: i64 },
+    #[route("/admin/orders?:show&:page")]
+    AdminOrders { show: OrderFilter, page: u32 },
+    #[route("/admin/orders/:id")]
+    AdminOrder { id: i64 },
     #[route("/sign-in")]
     SignIn {},
     #[route("/sign-up")]

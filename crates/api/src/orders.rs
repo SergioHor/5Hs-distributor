@@ -103,16 +103,20 @@ async fn find(db: &D1Database, user_id: i64, column: &str, value: JsValue) -> Ap
         .first::<OrderSummary>(None)
         .await?;
     let Some(summary) = summary else { return Ok(None) };
-    let lines = db
+    let lines = lines(db, summary.id).await?;
+    Ok(Some(OrderView { summary, lines }))
+}
+
+pub(crate) async fn lines(db: &D1Database, order_id: i64) -> ApiResult<Vec<OrderLine>> {
+    Ok(db
         .prepare(
             "SELECT o.item_id, i.sku, i.name, o.quantity, o.unit_price_cents \
              FROM order_items o JOIN items i ON i.id = o.item_id WHERE o.order_id = ?1 ORDER BY i.name",
         )
-        .bind(&[num(summary.id)])?
+        .bind(&[num(order_id)])?
         .all()
         .await?
-        .results::<OrderLine>()?;
-    Ok(Some(OrderView { summary, lines }))
+        .results::<OrderLine>()?)
 }
 
 pub async fn get(req: Request, db: &D1Database, id: &str) -> ApiResult<Response> {

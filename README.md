@@ -74,6 +74,7 @@ The platform uses **role-based access control (RBAC)**. A user's role decides wh
 | Repeat last order                   |  ❌   |   ❌   |       ❌       |    ✅     |  —    |
 | Manage products, tags & users       |  ❌   |   ❌   |       ❌       |    ❌     |  ✅   |
 | Low-stock dashboard                 |  ❌   |   ❌   |       ❌       |    ❌     |  ✅   |
+| Manage customers' orders            |  ❌   |   ❌   |       ❌       |    ❌     |  ✅   |
 
 **Role descriptions**
 
@@ -81,7 +82,7 @@ The platform uses **role-based access control (RBAC)**. A user's role decides wh
 - **Retail:** registered individual customer, sees standard retail prices.
 - **Hardware Store:** registered reseller (the distributor's core B2B customer), sees trade prices.
 - **Corporate:** business account with negotiated contract prices and bulk-ordering tools.
-- **Administrator:** internal staff who manage the catalog, users, and pricing tiers.
+- **Administrator:** internal staff who manage the catalog, users, pricing tiers and customers' orders.
 
 > A user's pricing tier is an internal attribute that only administrators can see and change.
 
@@ -188,12 +189,23 @@ Customers only; administrators have no cart. Every request answers with the whol
 - **Customers buy exactly what they saw.** If a product, quantity, price or the stock changed since the cart was shown, the order is refused and the cart shows what is different.
 - **No double orders.** Each purchase carries a key, so repeating a request after a lost connection returns the first order.
 - **Prices are fixed** in the order. Later price changes do not affect it.
-
 - **Stock drops when the order is placed**, not when it is confirmed, so two customers can never buy the same units.
 - **Cancelling:** customers can cancel until packing starts (Pending Confirmation or Forthcoming). The products go back in stock in the same step, once. A cancelled order is final; it is marked by `cancelled_at` and keeps the status it had.
 - **Delivery address:** it starts from the one in the account and is copied into the order. If the account has none, the first one used is saved.
 
-New orders start as Pending Confirmation. Moving them to the next state needs the admin dashboard, which is still to be built.
+### Managing orders
+
+Administrators work from **Customer orders** (`/admin/orders`). It lists open orders, longest waiting first, with a filter and a count for every state, and looks for new orders every minute. An order's page shows the customer, the address and the products, and moves the order along.
+
+| Endpoint | Purpose |
+|----------|---------|
+| `GET /api/admin/orders?show=&page=` | Orders, 50 per page. `show` is `open` (default), a state such as `ready`, or `cancelled` |
+| `GET /api/admin/orders/:id` | One order with its customer and products |
+| `POST /api/admin/orders/:id/status` | Move it, with `{"from": "ready", "to": "pending_payment"}` |
+| `POST /api/admin/orders/:id/cancel` | Cancel it and return the stock |
+
+- **One step at a time**, forward, or back to undo a mistake. The request names the state the administrator saw, so two administrators pressing the same button move the order only once.
+- **Administrators can cancel** until the products leave (up to Ready). After that the products are no longer on the shelf, so the stock must not go back up.
 
 ---
 
@@ -375,12 +387,14 @@ No Cloudflare account is needed for local development. See [`db/README.md`](db/R
   - [x] Order list and order page with its progress
   - [x] Pickup or delivery
   - [x] Customers can cancel, which returns the stock
+- [x] Order lifecycle
+  - [x] Admin screen with all customers' orders, filtered by state
+  - [x] Confirm orders, move them forward or back, and cancel them
 
 **To do**
 
 - [ ] Import the real product list and photos
 - [ ] Online payment
-- [ ] Order lifecycle: let administrators confirm orders and move them forward
 - [ ] Reorder from past orders
 - [ ] Corporate features: Excel bulk upload, repeat last order
 - [ ] Admin dashboard & low-stock alerts

@@ -1,7 +1,7 @@
 //! The customer's orders: the list, and one order with its progress.
 
 use dioxus::prelude::*;
-use distributor_shared::order::{Fulfilment, OrderStatus, OrderView};
+use distributor_shared::order::{Fulfilment, OrderLine, OrderStatus, OrderView};
 use distributor_shared::{format, Capability};
 
 use crate::account::SignInLink;
@@ -12,7 +12,7 @@ use crate::ui::LoadFailed;
 use crate::Route;
 
 /// A database time (UTC) in the visitor's own time zone and format.
-fn local_time(utc: &str) -> String {
+pub fn local_time(utc: &str) -> String {
     let date = js_sys::Date::new(&format!("{}Z", utc.replacen(' ', "T", 1)).into());
     let options = js_sys::Object::new();
     for key in ["dateStyle", "timeStyle"] {
@@ -145,22 +145,7 @@ fn OrderDetails(order: OrderView, onchange: EventHandler<()>) -> Element {
                 "This order was cancelled on {local_time(when)}. There is nothing to pay."
             }
         } else {
-            ol { class: "progress", aria_label: "Order progress",
-                for step in OrderStatus::ALL {
-                    li {
-                        key: "{step.label()}",
-                        class: if step < summary.status { "done" },
-                        aria_current: if step == summary.status { "step" },
-                        strong { {step.label()} }
-                        if step < summary.status {
-                            span { class: "visually-hidden", " (done)" }
-                        }
-                        if step == summary.status {
-                            span { {step.meaning(summary.fulfilment)} }
-                        }
-                    }
-                }
-            }
+            OrderProgress { status: summary.status, meaning: summary.status.meaning(summary.fulfilment) }
         }
         if let Some(fulfilment) = summary.fulfilment {
             div { class: "fulfilment",
@@ -172,6 +157,43 @@ fn OrderDetails(order: OrderView, onchange: EventHandler<()>) -> Element {
                 }
             }
         }
+        OrderLines { lines, total_cents: summary.total_cents }
+        if summary.cancelled_at.is_none() && summary.status < OrderStatus::Paid {
+            p { class: "hint", "You pay when you receive or collect your order." }
+        }
+        if summary.can_cancel() {
+            CancelOrder { id: summary.id, onchange }
+        }
+    }
+}
+
+#[component]
+pub fn OrderProgress(status: OrderStatus, meaning: Option<String>) -> Element {
+    rsx! {
+        ol { class: "progress", aria_label: "Order progress",
+            for step in OrderStatus::ALL {
+                li {
+                    key: "{step.label()}",
+                    class: if step < status { "done" },
+                    aria_current: if step == status { "step" },
+                    strong { {step.label()} }
+                    if step < status {
+                        span { class: "visually-hidden", " (done)" }
+                    }
+                    if step == status {
+                        if let Some(meaning) = &meaning {
+                            span { "{meaning}" }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+pub fn OrderLines(lines: Vec<OrderLine>, total_cents: i64) -> Element {
+    rsx! {
         div { class: "table-scroll",
             table {
                 thead {
@@ -198,16 +220,10 @@ fn OrderDetails(order: OrderView, onchange: EventHandler<()>) -> Element {
                 tfoot {
                     tr {
                         th { scope: "row", colspan: 3, "Total" }
-                        td { class: "number", strong { {format::price(summary.total_cents)} } }
+                        td { class: "number", strong { {format::price(total_cents)} } }
                     }
                 }
             }
-        }
-        if summary.cancelled_at.is_none() && summary.status < OrderStatus::Paid {
-            p { class: "hint", "You pay when you receive or collect your order." }
-        }
-        if summary.can_cancel() {
-            CancelOrder { id: summary.id, onchange }
         }
     }
 }
