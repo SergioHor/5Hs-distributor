@@ -49,11 +49,11 @@ INSERT INTO item_prices (item_id, tier, price_cents) VALUES
 
 -- Users: one per role. Local development only: every account has the password
 -- 'dev-password-123'. Never load this file into a remote database. ----------
-INSERT INTO users (id, username, password_hash, first_name, last_name, address, birthday, role) VALUES
-    (1, 'admin',      'pbkdf2-sha256$100000$ab0fb1239659b38638a50a99a50c7516$a290e4afb30c3c6ed1e9515fa97c6a4f7484c34e18d6cc6643beb8327b083f17', 'Ada',    'Admin',     '1 Warehouse Rd',   '1985-04-12', 'admin'),
-    (2, 'jretail',    'pbkdf2-sha256$100000$71f37502e5535e7b16b543a82f512e07$7b88fd3afd580f11136fb4b306766c6b894aefc612c32614d60feb5ac84a6381', 'Jamie',  'Retail',    '22 Elm St',        '1992-09-30', 'retail'),
-    (3, 'hstore',     'pbkdf2-sha256$100000$9cc18ca501ecef403f94d1a13f0b254c$8fd0a45bb44bf9a98c9d64a9220538058da5d0a1a37c0127d2e9b217c701f1b1', 'Hector', 'Hardware',  '5 Main Ave',       '1978-01-05', 'hardware_store'),
-    (4, 'corp-buyer', 'pbkdf2-sha256$100000$0aef3ff953545e6cbc9a8758e7449124$7249421dcf87b9bcc19650c469f6f353b1e44306daffc1aa63247f2c841ea5a7', 'Carla',  'Corporate', '100 Business Park', '1988-06-18', 'corporate');
+INSERT INTO users (id, username, password_hash, first_name, last_name, address, birthday, role, phone) VALUES
+    (1, 'admin',      'pbkdf2-sha256$100000$ab0fb1239659b38638a50a99a50c7516$a290e4afb30c3c6ed1e9515fa97c6a4f7484c34e18d6cc6643beb8327b083f17', 'Ada',    'Admin',     '1 Warehouse Rd',   '1985-04-12', 'admin', '555 0100'),
+    (2, 'jretail',    'pbkdf2-sha256$100000$71f37502e5535e7b16b543a82f512e07$7b88fd3afd580f11136fb4b306766c6b894aefc612c32614d60feb5ac84a6381', 'Jamie',  'Retail',    '22 Elm St',        '1992-09-30', 'retail', '555 0101'),
+    (3, 'hstore',     'pbkdf2-sha256$100000$9cc18ca501ecef403f94d1a13f0b254c$8fd0a45bb44bf9a98c9d64a9220538058da5d0a1a37c0127d2e9b217c701f1b1', 'Hector', 'Hardware',  '5 Main Ave',       '1978-01-05', 'hardware_store', '555 0102'),
+    (4, 'corp-buyer', 'pbkdf2-sha256$100000$0aef3ff953545e6cbc9a8758e7449124$7249421dcf87b9bcc19650c469f6f353b1e44306daffc1aa63247f2c841ea5a7', 'Carla',  'Corporate', '100 Business Park', '1988-06-18', 'corporate', '555 0103');
 
 -- Carts ---------------------------------------------------------------------
 INSERT INTO cart_items (user_id, item_id, quantity) VALUES

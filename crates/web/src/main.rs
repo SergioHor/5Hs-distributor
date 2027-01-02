@@ -15,7 +15,7 @@ mod ui;
 use dioxus::prelude::*;
 use distributor_shared::order::OrderFilter;
 
-use account::{AccountMenu, SignIn, SignUp};
+use account::{AccountMenu, AccountPage, SignIn, SignUp};
 use admin::{AdminOrder, AdminOrders};
 use cart::{CartPage, CartReminder};
 use catalog::Catalog;
@@ -41,6 +41,8 @@ pub enum Route {
     AdminOrders { show: OrderFilter, page: u32 },
     #[route("/admin/orders/:id")]
     AdminOrder { id: i64 },
+    #[route("/account")]
+    AccountPage {},
     #[route("/sign-in")]
     SignIn {},
     #[route("/sign-up")]

@@ -20,7 +20,17 @@ pub struct RegisterRequest {
     #[serde(default)]
     pub address: Option<String>,
     #[serde(default)]
+    pub phone: Option<String>,
+    #[serde(default)]
     pub birthday: Option<String>,
+}
+
+/// Body of `PUT /api/auth/me`: what people may change about themselves.
+/// Blank removes the value.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct UpdateDetailsRequest {
+    pub address: String,
+    pub phone: String,
 }
 
 /// Admin-provisioned account with an explicit role.
@@ -50,6 +60,8 @@ pub struct SessionView {
     pub last_name: String,
     #[serde(default)]
     pub address: Option<String>,
+    #[serde(default)]
+    pub phone: Option<String>,
     pub capabilities: Vec<Capability>,
 }
 
@@ -67,6 +79,7 @@ impl From<UserView> for SessionView {
             first_name: u.first_name,
             last_name: u.last_name,
             address: u.address,
+            phone: u.phone,
             capabilities: u.role.capabilities(),
         }
     }
@@ -82,6 +95,8 @@ pub struct UserView {
     pub last_name: String,
     #[serde(default)]
     pub address: Option<String>,
+    #[serde(default)]
+    pub phone: Option<String>,
     pub role: Role,
 }
 
@@ -119,7 +134,7 @@ mod tests {
     #[test]
     fn session_view_does_not_reveal_the_tier() {
         let view = |role| {
-            let u = UserView { id: 1, username: "a".into(), first_name: "A".into(), last_name: "B".into(), address: None, role };
+            let u = UserView { id: 1, username: "a".into(), first_name: "A".into(), last_name: "B".into(), address: None, phone: None, role };
             serde_json::to_string(&SessionView::from(u)).unwrap()
         };
         assert!(!view(Role::HardwareStore).contains("role"));
@@ -129,7 +144,7 @@ mod tests {
 
     #[test]
     fn user_view_has_no_password_field() {
-        let v = UserView { id: 1, username: "a".into(), first_name: "A".into(), last_name: "B".into(), address: None, role: Role::Admin };
+        let v = UserView { id: 1, username: "a".into(), first_name: "A".into(), last_name: "B".into(), address: None, phone: None, role: Role::Admin };
         let json = serde_json::to_string(&v).unwrap();
         assert!(!json.contains("password"));
     }

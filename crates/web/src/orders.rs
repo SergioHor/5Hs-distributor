@@ -155,12 +155,16 @@ fn OrderDetails(order: OrderView, onchange: EventHandler<()>) -> Element {
                 } else {
                     p { "You will collect this order." }
                 }
+                if let Some(phone) = &summary.contact_phone {
+                    p { "Phone: {phone}" }
+                }
             }
         }
         OrderLines { lines, total_cents: summary.total_cents }
         if summary.cancelled_at.is_none() && summary.status < OrderStatus::Paid {
             p { class: "hint", "You pay when you receive or collect your order." }
         }
+        OrderAgain { id: summary.id }
         if summary.can_cancel() {
             CancelOrder { id: summary.id, onchange }
         }
@@ -223,6 +227,26 @@ pub fn OrderLines(lines: Vec<OrderLine>, total_cents: i64) -> Element {
                         td { class: "number", strong { {format::price(total_cents)} } }
                     }
                 }
+            }
+        }
+    }
+}
+
+#[component]
+fn OrderAgain(id: i64) -> Element {
+    let cart = use_cart();
+    let mut error = use_signal(|| None::<String>);
+    rsx! {
+        div { class: "order-actions",
+            button {
+                r#type: "button",
+                class: "primary",
+                onclick: move |_| async move { error.set(cart.reorder(id).await.err()) },
+                "Order again"
+            }
+            span { class: "hint", "Puts these products in your cart at today's prices." }
+            if let Some(message) = error() {
+                p { role: "alert", class: "form-error", "{message}" }
             }
         }
     }

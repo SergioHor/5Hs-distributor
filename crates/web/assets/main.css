@@ -159,11 +159,13 @@ input[type="number"] { width: 5.5rem; padding: 0.45rem 0.5rem; background: var(-
 .confirm fieldset label { display: flex; align-items: center; gap: 0.6rem; padding: 0.6rem 0.7rem; border: 1px solid #7b868d; border-radius: 4px; cursor: pointer; }
 .confirm fieldset label:has(:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .confirm input[type="radio"] { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--accent); }
-textarea { width: 100%; padding: 0.6rem 0.7rem; font: inherit; border: 1px solid #7b868d; border-radius: 4px; resize: vertical; }
+.confirm input[type="tel"], textarea { width: 100%; padding: 0.6rem 0.7rem; font: inherit; border: 1px solid #7b868d; border-radius: 4px; resize: vertical; }
 
 .fulfilment h2 { font-size: 1.05rem; }
 .address { white-space: pre-line; overflow-wrap: anywhere; }
 .cancelled { padding: 0.8rem 1rem; background: #fbeae7; border: 1px solid var(--alert); border-radius: 4px; }
+.reordered { display: grid; gap: 0.4rem; }
+.reordered ul { padding-left: 1.2rem; list-style: disc; font-weight: 400; }
 .order-filters { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .order-filters a { padding: 0.45rem 0.75rem; background: var(--paper); border: 1px solid var(--line); border-radius: 4px; color: var(--ink); text-decoration: none; }
 .order-filters a:hover { border-color: var(--ink); }

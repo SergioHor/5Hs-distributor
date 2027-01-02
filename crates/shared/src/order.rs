@@ -115,9 +115,21 @@ pub struct PlaceOrder {
     /// Required for delivery, ignored for pickup.
     #[serde(default)]
     pub delivery_address: Option<String>,
+    /// How to reach the customer about this order.
+    #[serde(default)]
+    pub contact_phone: String,
 }
 
 impl PlaceOrder {
+    pub fn phone(&self) -> Result<&str, &'static str> {
+        let phone = self.contact_phone.trim();
+        if phone.is_empty() {
+            return Err("Enter a phone number, so we can reach you about your order");
+        }
+        validation::phone(phone)?;
+        Ok(phone)
+    }
+
     /// The address to store: `None` for pickup.
     pub fn address(&self) -> Result<Option<&str>, &'static str> {
         if self.fulfilment == Fulfilment::Pickup {
@@ -150,6 +162,8 @@ pub struct OrderSummary {
     /// Unknown for orders older than the choice.
     pub fulfilment: Option<Fulfilment>,
     pub delivery_address: Option<String>,
+    /// Unknown for orders older than phone numbers.
+    pub contact_phone: Option<String>,
     pub cancelled_at: Option<String>,
 }
 
@@ -264,6 +278,8 @@ pub struct Customer {
     pub username: String,
     pub first_name: String,
     pub last_name: String,
+    /// The number in the account, which may have changed since the order.
+    pub phone: Option<String>,
     pub role: Role,
 }
 
@@ -376,7 +392,12 @@ mod tests {
             cart: String::new(),
             fulfilment,
             delivery_address: address.map(str::to_owned),
+            contact_phone: " 555 0101 ".to_owned(),
         };
+        assert_eq!(order(Fulfilment::Pickup, None).phone(), Ok("555 0101"));
+        for bad in ["", "  ", "nope"] {
+            assert!(PlaceOrder { contact_phone: bad.into(), ..order(Fulfilment::Pickup, None) }.phone().is_err());
+        }
         assert_eq!(order(Fulfilment::Delivery, Some(" 5 Main Ave ")).address(), Ok(Some("5 Main Ave")));
         assert_eq!(order(Fulfilment::Pickup, Some("5 Main Ave")).address(), Ok(None));
         for bad in [None, Some("  "), Some("x".repeat(301).as_str())] {

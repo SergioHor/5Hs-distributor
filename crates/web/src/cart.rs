@@ -1,10 +1,10 @@
 //! The cart page, the "Add to cart" control and the cart kept in context.
 
 use dioxus::prelude::*;
-use distributor_shared::cart::{CartLine, CartProblem, CartView, MAX_QUANTITY};
+use distributor_shared::cart::{CartLine, CartProblem, CartView, Reordered, Shortage, MAX_QUANTITY};
 use distributor_shared::catalog::CatalogItem;
 use distributor_shared::order::{Fulfilment, PlaceOrder};
-use distributor_shared::validation::ADDRESS_MAX;
+use distributor_shared::validation::{ADDRESS_MAX, PHONE_HELP, PHONE_MAX, PHONE_PATTERN};
 use distributor_shared::{format, Capability};
 use futures_channel::mpsc::unbounded;
 use futures_util::StreamExt;
@@ -40,6 +40,8 @@ pub struct Cart {
     dismissed: Signal<bool>,
     /// The order placed last, to thank the customer on its page.
     just_placed: Signal<Option<i64>>,
+    /// A past order was just put in the cart: its number and what is missing.
+    reordered: Signal<Option<(i64, Vec<Shortage>)>>,
 }
 
 impl Cart {
@@ -73,9 +75,7 @@ impl Cart {
             Ok(order) => {
                 self.view.set(Some(CartView::default()));
                 self.just_placed.set(Some(order.summary.id));
-                if let Some(address) = order.summary.delivery_address {
-                    self.session.address_used(address);
-                }
+                self.session.details_used(order.summary.delivery_address, order.summary.contact_phone);
                 navigator().replace(Route::OrderPage { id: order.summary.id });
                 Ok(())
             }
@@ -86,6 +86,37 @@ impl Cart {
                     self.refresh().await;
                 }
                 Err(e)
+            }
+        }
+    }
+
+    /// Puts a past order in the cart and opens the cart.
+    pub async fn reorder(mut self, order_id: i64) -> Result<(), String> {
+        if *self.busy.peek() {
+            return Ok(());
+        }
+        self.busy.set(true);
+        self.version += 1;
+        let version = *self.version.peek();
+        let result = api::reorder(order_id).await;
+        self.busy.set(false);
+        if *self.version.peek() != version {
+            return Ok(()); // signed out meanwhile
+        }
+        match result {
+            Ok(Reordered { order_id, cart, shortages }) => {
+                self.load_failed.set(false);
+                self.dismissed.set(false);
+                self.view.set(Some(cart));
+                self.reordered.set(Some((order_id, shortages)));
+                navigator().push(Route::CartPage {});
+                Ok(())
+            }
+            Err(e) => {
+                if e.signed_out() {
+                    self.session.signed_out();
+                }
+                Err(e.message)
             }
         }
     }
@@ -149,6 +180,7 @@ pub fn use_cart_provider() {
         idle: Signal::new(false),
         dismissed: Signal::new(false),
         just_placed: Signal::new(None),
+        reordered: Signal::new(None),
     });
 
     use_effect(move || {
@@ -294,7 +326,8 @@ pub fn AddToCart(item: CatalogItem, #[props(default)] choose_quantity: bool) -> 
 #[component]
 pub fn CartPage() -> Element {
     let session = use_session();
-    let cart = use_cart();
+    let mut cart = use_cart();
+    use_drop(move || cart.reordered.set(None));
 
     let content = match session.state() {
         SessionState::Unknown => rsx! {},
@@ -324,7 +357,41 @@ pub fn CartPage() -> Element {
         document::Title { "Cart | 5H's Distributor" }
         div { class: "cart",
             h1 { "Your cart" }
+            ReorderNotice {}
             {content}
+        }
+    }
+}
+
+/// After "Order again": what came back, and what could not.
+#[component]
+fn ReorderNotice() -> Element {
+    let cart = use_cart();
+    let Some((order_id, shortages)) = (cart.reordered)() else {
+        return rsx! {};
+    };
+    rsx! {
+        div { class: "placed reordered", role: "status",
+            p {
+                if shortages.is_empty() {
+                    "The products of order {order_id} are in your cart, at today's prices. Nothing is ordered until you buy."
+                } else {
+                    "Part of order {order_id} is in your cart, at today's prices. Nothing is ordered until you buy."
+                }
+            }
+            if !shortages.is_empty() {
+                ul {
+                    for s in shortages {
+                        li { key: "{s.name}",
+                            if s.available == 0 {
+                                "{s.name}: not available now"
+                            } else {
+                                "{s.name}: only {s.available} available, you ordered {s.ordered} last time"
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -378,6 +445,7 @@ fn Buy(view: CartView) -> Element {
     let session = use_session();
     let mut fulfilment = use_signal(|| None::<Fulfilment>);
     let mut address = use_signal(|| session.address().unwrap_or_default());
+    let mut phone = use_signal(|| session.phone().unwrap_or_default());
     let mut dialog = use_signal(|| None::<HtmlDialogElement>);
     let mut error = use_signal(|| None::<String>);
     // Kept while the outcome of a try is unknown, so that trying again cannot
@@ -405,7 +473,7 @@ fn Buy(view: CartView) -> Element {
             let delivery_address = (fulfilment == Fulfilment::Delivery).then(|| address());
             let checkout_key = key.peek().clone().unwrap_or_else(new_key);
             key.set(Some(checkout_key.clone()));
-            if let Err(e) = cart.buy(PlaceOrder { checkout_key, cart: cart_seen, fulfilment, delivery_address }).await {
+            if let Err(e) = cart.buy(PlaceOrder { checkout_key, cart: cart_seen, fulfilment, delivery_address, contact_phone: phone() }).await {
                 if e.refused() {
                     key.set(None);
                 }
@@ -470,6 +538,22 @@ fn Buy(view: CartView) -> Element {
                             oninput: move |event| address.set(event.value()),
                         }
                     }
+                }
+                div { class: "field",
+                    label { r#for: "contact-phone", "Phone" }
+                    input {
+                        id: "contact-phone",
+                        r#type: "tel",
+                        required: true,
+                        maxlength: PHONE_MAX as i64,
+                        pattern: PHONE_PATTERN,
+                        title: PHONE_HELP,
+                        autocomplete: "tel",
+                        aria_describedby: "contact-phone-hint",
+                        value: phone,
+                        oninput: move |event| phone.set(event.value()),
+                    }
+                    p { id: "contact-phone-hint", class: "hint", "So we can reach you about this order." }
                 }
                 p { "You pay when you receive or collect your order." }
                 div { class: "confirm-actions",

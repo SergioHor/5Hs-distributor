@@ -1,8 +1,8 @@
 //! Calls to the Worker API.
 
-use distributor_shared::cart::{CartQuantity, CartView};
+use distributor_shared::cart::{CartQuantity, CartView, Reordered};
 use distributor_shared::catalog::{CatalogItem, Category, ItemPage};
-use distributor_shared::dto::{ApiError, LoginRequest, RegisterRequest, SessionView};
+use distributor_shared::dto::{ApiError, LoginRequest, RegisterRequest, SessionView, UpdateDetailsRequest};
 use distributor_shared::order::{
     AdminOrderPage, AdminOrderView, ChangeStatus, OrderFilter, OrderSummary, OrderView, PlaceOrder,
 };
@@ -91,6 +91,10 @@ pub async fn sign_up(body: &RegisterRequest) -> Result<SessionView, String> {
     send(Request::post("/api/auth/register").json(body)).await.map_err(|e| e.message)
 }
 
+pub async fn update_details(body: &UpdateDetailsRequest) -> Result<SessionView, Failure> {
+    send(Request::put("/api/auth/me").json(body)).await
+}
+
 /// Item ids and quantities.
 pub enum CartAction {
     Load,
@@ -127,6 +131,10 @@ pub async fn place_order(body: &PlaceOrder) -> Result<OrderView, Failure> {
 
 pub async fn cancel_order(id: i64) -> Result<OrderView, Failure> {
     send(Request::post(&format!("/api/orders/{id}/cancel")).build()).await
+}
+
+pub async fn reorder(id: i64) -> Result<Reordered, Failure> {
+    send(Request::post(&format!("/api/orders/{id}/reorder")).build()).await
 }
 
 pub async fn orders() -> Result<Vec<OrderSummary>, LoadError> {

@@ -15,8 +15,8 @@ use crate::error::{ApiErr, ApiResult};
 use crate::handlers::{json, parse_json};
 use crate::orders::lines;
 
-const SELECT: &str = "SELECT o.id, o.status, o.total_cents, o.created_at, o.fulfilment, o.delivery_address, \
-     o.cancelled_at, u.id AS user_id, u.username, u.first_name, u.last_name, u.role \
+const SELECT: &str = "SELECT o.id, o.status, o.total_cents, o.created_at, o.fulfilment, o.delivery_address, o.contact_phone, \
+     o.cancelled_at, u.id AS user_id, u.username, u.first_name, u.last_name, u.phone, u.role \
      FROM orders o JOIN users u ON u.id = o.user_id";
 
 #[derive(Deserialize)]
@@ -27,6 +27,7 @@ struct Row {
     username: String,
     first_name: String,
     last_name: String,
+    phone: Option<String>,
     role: Role,
 }
 
@@ -39,6 +40,7 @@ impl From<Row> for AdminOrderSummary {
                 username: r.username,
                 first_name: r.first_name,
                 last_name: r.last_name,
+                phone: r.phone,
                 role: r.role,
             },
         }

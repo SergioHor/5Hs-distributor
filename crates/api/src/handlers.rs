@@ -1,7 +1,7 @@
 use distributor_shared::cookie;
 use distributor_shared::credentials::{hex_encode, SESSION_TOKEN_LEN};
 use distributor_shared::dto::{
-    CreateUserRequest, LoginRequest, RegisterRequest, SessionView, UpdateUserRequest,
+    CreateUserRequest, LoginRequest, RegisterRequest, SessionView, UpdateDetailsRequest, UpdateUserRequest,
 };
 use distributor_shared::{validation, Capability, Role};
 use serde::de::DeserializeOwned;
@@ -36,6 +36,7 @@ fn check_account(account: &RegisterRequest) -> ApiResult<()> {
         .and_then(|_| validation::person_name(&account.first_name))
         .and_then(|_| validation::person_name(&account.last_name))
         .and_then(|_| validation::address(account.address.as_deref().unwrap_or_default()))
+        .and_then(|_| validation::phone(account.phone.as_deref().unwrap_or_default()))
         .and_then(|_| validation::birthday(account.birthday.as_deref().unwrap_or_default()))
         .map_err(|m| ApiErr::BadRequest(m.into()))
 }
@@ -100,6 +101,7 @@ pub async fn register(mut req: Request, db: &D1Database, secure: bool) -> ApiRes
             first_name: &body.first_name,
             last_name: &body.last_name,
             address: &body.address,
+            phone: &body.phone,
             birthday: &body.birthday,
             role: Role::Retail,
         },
@@ -123,6 +125,15 @@ pub async fn me(req: Request, db: &D1Database) -> ApiResult<Response> {
     json(&SessionView::from(user), 200)
 }
 
+pub async fn update_me(mut req: Request, db: &D1Database) -> ApiResult<Response> {
+    let user = auth::current_user(&req, db).await?.ok_or(ApiErr::Unauthorized)?;
+    let body: UpdateDetailsRequest = parse_json(&mut req).await?;
+    validation::address(&body.address)
+        .and_then(|_| validation::phone(&body.phone))
+        .map_err(|m| ApiErr::BadRequest(m.into()))?;
+    json(&SessionView::from(db::update_details(db, user.id, body.address, body.phone).await?), 200)
+}
+
 // --- /api/admin/users --------------------------------------------------------
 
 pub async fn admin_list_users(req: Request, db: &D1Database) -> ApiResult<Response> {
@@ -144,6 +155,7 @@ pub async fn admin_create_user(mut req: Request, db: &D1Database) -> ApiResult<R
             first_name: &a.first_name,
             last_name: &a.last_name,
             address: &a.address,
+            phone: &a.phone,
             birthday: &a.birthday,
             role: body.role,
         },

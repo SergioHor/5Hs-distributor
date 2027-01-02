@@ -19,6 +19,7 @@ struct UserRow {
     first_name: String,
     last_name: String,
     address: Option<String>,
+    phone: Option<String>,
     role: String,
     #[serde(default)]
     is_active: i64,
@@ -31,7 +32,7 @@ impl UserRow {
             .parse::<Role>()
             .map_err(|e| ApiErr::Internal(e.to_string()))?;
         Ok((
-            UserView { id: self.id, username: self.username, first_name: self.first_name, last_name: self.last_name, address: self.address, role },
+            UserView { id: self.id, username: self.username, first_name: self.first_name, last_name: self.last_name, address: self.address, phone: self.phone, role },
             self.is_active != 0,
         ))
     }
@@ -99,7 +100,7 @@ pub async fn clear_failures(db: &D1Database, username: &str) -> ApiResult<()> {
 /// Returns the user, whether the account is active, and the stored hash.
 pub async fn find_credentials(db: &D1Database, username: &str) -> ApiResult<Option<(UserView, bool, String)>> {
     let row = db
-        .prepare("SELECT id, username, first_name, last_name, address, role, is_active, password_hash FROM users WHERE username = ?1")
+        .prepare("SELECT id, username, first_name, last_name, address, phone, role, is_active, password_hash FROM users WHERE username = ?1")
         .bind(&[text(username)])?
         .first::<CredentialRow>(None)
         .await?;
@@ -143,7 +144,7 @@ pub async fn delete_user_sessions(db: &D1Database, user_id: i64) -> ApiResult<()
 pub async fn user_for_session(db: &D1Database, token_hash: &str) -> ApiResult<Option<UserView>> {
     let row = db
         .prepare(
-            "SELECT u.id, u.username, u.first_name, u.last_name, u.address, u.role, u.is_active \
+            "SELECT u.id, u.username, u.first_name, u.last_name, u.address, u.phone, u.role, u.is_active \
              FROM sessions s JOIN users u ON u.id = s.user_id \
              WHERE s.token_hash = ?1 AND s.expires_at > datetime('now') AND u.is_active = 1",
         )
@@ -161,6 +162,7 @@ pub struct NewUser<'a> {
     pub first_name: &'a str,
     pub last_name: &'a str,
     pub address: &'a Option<String>,
+    pub phone: &'a Option<String>,
     pub birthday: &'a Option<String>,
     pub role: Role,
 }
@@ -169,9 +171,9 @@ pub struct NewUser<'a> {
 pub async fn insert_user(db: &D1Database, u: NewUser<'_>) -> ApiResult<UserView> {
     let result = db
         .prepare(
-            "INSERT INTO users (username, password_hash, first_name, last_name, address, birthday, role) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) \
-             RETURNING id, username, first_name, last_name, address, role, is_active",
+            "INSERT INTO users (username, password_hash, first_name, last_name, address, birthday, role, phone) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) \
+             RETURNING id, username, first_name, last_name, address, phone, role, is_active",
         )
         .bind(&[
             text(u.username),
@@ -181,6 +183,7 @@ pub async fn insert_user(db: &D1Database, u: NewUser<'_>) -> ApiResult<UserView>
             opt_text(u.address),
             opt_text(u.birthday),
             text(u.role.as_str()),
+            opt_text(u.phone),
         ])?
         .first::<UserRow>(None)
         .await;
@@ -192,9 +195,23 @@ pub async fn insert_user(db: &D1Database, u: NewUser<'_>) -> ApiResult<UserView>
     }
 }
 
+/// The user's own changes. Blank values are stored as missing.
+pub async fn update_details(db: &D1Database, id: i64, address: String, phone: String) -> ApiResult<UserView> {
+    db.prepare(
+        "UPDATE users SET address = ?2, phone = ?3 WHERE id = ?1 \
+         RETURNING id, username, first_name, last_name, address, phone, role, is_active",
+    )
+    .bind(&[num(id), opt_text(&Some(address)), opt_text(&Some(phone))])?
+    .first::<UserRow>(None)
+    .await?
+    .ok_or(ApiErr::NotFound)?
+    .view()
+    .map(|(user, _)| user)
+}
+
 pub async fn list_users(db: &D1Database) -> ApiResult<Vec<AdminUserView>> {
     let rows = db
-        .prepare("SELECT id, username, first_name, last_name, address, role, is_active FROM users ORDER BY username")
+        .prepare("SELECT id, username, first_name, last_name, address, phone, role, is_active FROM users ORDER BY username")
         .all()
         .await?
         .results::<UserRow>()?;
@@ -214,7 +231,7 @@ pub async fn update_user(
     let row = db
         .prepare(
             "UPDATE users SET role = COALESCE(?1, role), is_active = COALESCE(?2, is_active) WHERE id = ?3 \
-             RETURNING id, username, first_name, last_name, address, role, is_active",
+             RETURNING id, username, first_name, last_name, address, phone, role, is_active",
         )
         .bind(&[role_arg, active_arg, num(id)])?
         .first::<UserRow>(None)

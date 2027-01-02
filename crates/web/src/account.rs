@@ -2,9 +2,9 @@
 
 use dioxus::prelude::*;
 use distributor_shared::Capability;
-use distributor_shared::dto::{LoginRequest, RegisterRequest};
+use distributor_shared::dto::{LoginRequest, RegisterRequest, SessionView, UpdateDetailsRequest};
 use distributor_shared::order::OrderFilter;
-use distributor_shared::validation::{ADDRESS_MAX, NAME_MAX, PASSWORD_MAX, PASSWORD_MIN, USERNAME_MAX, USERNAME_MIN};
+use distributor_shared::validation::{ADDRESS_MAX, NAME_MAX, PASSWORD_MAX, PASSWORD_MIN, PHONE_MAX, PHONE_PATTERN, USERNAME_MAX, USERNAME_MIN};
 
 use crate::cart::CartLink;
 use crate::session::{use_session, SessionState};
@@ -50,7 +50,7 @@ pub fn AccountMenu() -> Element {
                     if session.can(Capability::ManageOrders) {
                         Link { to: Route::AdminOrders { show: OrderFilter::Open, page: 1 }, "Customer orders" }
                     }
-                    span { class: "account-name", "{user.first_name} {user.last_name}" }
+                    Link { to: Route::AccountPage {}, class: "account-name", "{user.first_name} {user.last_name}" }
                     if failed() {
                         span { role: "alert", "Could not sign out. Try again." }
                     }
@@ -110,6 +110,7 @@ pub fn SignUp() -> Element {
     let username = use_signal(String::new);
     let password = use_signal(String::new);
     let address = use_signal(String::new);
+    let phone = use_signal(String::new);
     let birthday = use_signal(String::new);
     let mut error = use_signal(|| None::<String>);
     let mut sending = use_signal(|| false);
@@ -128,6 +129,7 @@ pub fn SignUp() -> Element {
             first_name: first_name(),
             last_name: last_name(),
             address: optional(address()),
+            phone: optional(phone()),
             birthday: optional(birthday()),
         };
         match api::sign_up(&body).await {
@@ -165,6 +167,7 @@ pub fn SignUp() -> Element {
                     minlength: PASSWORD_MIN,
                     hint: "At least {PASSWORD_MIN} characters.",
                 }
+                Field { id: "phone", label: "Phone (optional)", value: phone, autocomplete: "tel", kind: "tel", maxlength: PHONE_MAX, pattern: PHONE_PATTERN, hint: "So we can reach you about your orders. At least 7 digits." }
                 Field { id: "address", label: "Address (optional)", value: address, autocomplete: "street-address", maxlength: ADDRESS_MAX }
                 Field { id: "birthday", label: "Birthday (optional)", value: birthday, autocomplete: "bday", kind: "date" }
                 button { r#type: "submit", class: "primary", aria_disabled: sending(),
@@ -172,6 +175,85 @@ pub fn SignUp() -> Element {
                 }
             }
             p { "Already have an account? " Link { to: Route::SignIn {}, "Sign in" } }
+        }
+    }
+}
+
+#[component]
+pub fn AccountPage() -> Element {
+    let session = use_session();
+    rsx! {
+        document::Title { "Your details | 5H's Distributor" }
+        div { class: "form-page",
+            h1 { "Your details" }
+            match session.state() {
+                SessionState::Unknown => rsx! {},
+                SessionState::Guest => rsx! {
+                    p {
+                        SignInLink { "Sign in" }
+                        " to see your details."
+                    }
+                },
+                SessionState::SignedIn(user) => rsx! { Details { key: "{user.id}", user } },
+            }
+        }
+    }
+}
+
+#[component]
+fn Details(user: SessionView) -> Element {
+    let session = use_session();
+    let phone = use_signal(|| user.phone.clone().unwrap_or_default());
+    let mut address = use_signal(|| user.address.clone().unwrap_or_default());
+    let mut error = use_signal(|| None::<String>);
+    let mut sending = use_signal(|| false);
+    // What was saved last, so that the notice goes away on the next edit.
+    let mut saved = use_signal(|| None::<(String, String)>);
+
+    let submit = move |event: FormEvent| async move {
+        event.prevent_default();
+        if sending() {
+            return;
+        }
+        sending.set(true);
+        error.set(None);
+        let body = UpdateDetailsRequest { address: address(), phone: phone() };
+        let result = api::update_details(&body).await;
+        sending.set(false);
+        match result {
+            Ok(user) => {
+                saved.set(Some((body.address, body.phone)));
+                session.updated(user);
+            }
+            Err(e) if e.signed_out() => session.signed_out(),
+            Err(e) => error.set(Some(e.message)),
+        }
+    };
+    let is_saved = saved() == Some((address(), phone()));
+
+    rsx! {
+        p { "{user.first_name} {user.last_name}, signed in as {user.username}." }
+        form { onsubmit: submit,
+            FormError { message: error() }
+            Field { id: "phone", label: "Phone", value: phone, autocomplete: "tel", kind: "tel", maxlength: PHONE_MAX, pattern: PHONE_PATTERN, hint: "So we can reach you about your orders. At least 7 digits." }
+            div { class: "field",
+                label { r#for: "address", "Address" }
+                textarea {
+                    id: "address",
+                    rows: 3,
+                    maxlength: ADDRESS_MAX as i64,
+                    autocomplete: "street-address",
+                    value: address,
+                    oninput: move |event| address.set(event.value()),
+                }
+            }
+            p { class: "hint", "Orders you already placed keep the phone and address they were placed with." }
+            button { r#type: "submit", class: "primary", aria_disabled: sending(),
+                if sending() { "Saving" } else { "Save" }
+            }
+            p { role: "status",
+                if is_saved { "Saved." }
+            }
         }
     }
 }

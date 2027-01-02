@@ -12,7 +12,7 @@ use crate::handlers::{json, parse_json};
 
 const LIST_LIMIT: i64 = 100;
 const ORDER_COLUMNS: &str =
-    "id, status, total_cents, created_at, fulfilment, delivery_address, cancelled_at";
+    "id, status, total_cents, created_at, fulfilment, delivery_address, contact_phone, cancelled_at";
 
 /// Turns the whole cart into an order.
 ///
@@ -27,6 +27,7 @@ pub async fn place(mut req: Request, db: &D1Database) -> ApiResult<Response> {
     checkout_key(&body.checkout_key).map_err(|m| ApiErr::BadRequest(m.into()))?;
 
     let address = body.address().map_err(|m| ApiErr::BadRequest(m.into()))?.map_or(JsValue::NULL, JsValue::from_str);
+    let phone = JsValue::from_str(body.phone().map_err(|m| ApiErr::BadRequest(m.into()))?);
 
     let user = num(shopper.id);
     let key = JsValue::from_str(&body.checkout_key);
@@ -37,8 +38,8 @@ pub async fn place(mut req: Request, db: &D1Database) -> ApiResult<Response> {
         .batch(vec![
             // The text built here must equal `CartView::fingerprint`.
             db.prepare(
-                "INSERT INTO orders (user_id, checkout_key, fulfilment, delivery_address, total_cents) \
-                 SELECT ?1, ?2, ?5, ?6, CASE WHEN group_concat(line, ',') = ?4 THEN SUM(cents) ELSE -1 END \
+                "INSERT INTO orders (user_id, checkout_key, fulfilment, delivery_address, contact_phone, total_cents) \
+                 SELECT ?1, ?2, ?5, ?6, ?7, CASE WHEN group_concat(line, ',') = ?4 THEN SUM(cents) ELSE -1 END \
                  FROM (SELECT c.item_id || ':' || c.quantity || ':' || p.price_cents AS line, \
                               c.quantity * p.price_cents AS cents \
                        FROM cart_items c \
@@ -46,7 +47,7 @@ pub async fn place(mut req: Request, db: &D1Database) -> ApiResult<Response> {
                        JOIN item_prices p ON p.item_id = i.id AND p.tier = ?3 \
                        WHERE c.user_id = ?1 ORDER BY c.item_id)",
             )
-            .bind(&[user.clone(), key.clone(), tier.clone(), JsValue::from_str(&body.cart), JsValue::from_str(body.fulfilment.as_str()), address.clone()])?,
+            .bind(&[user.clone(), key.clone(), tier.clone(), JsValue::from_str(&body.cart), JsValue::from_str(body.fulfilment.as_str()), address.clone(), phone.clone()])?,
             db.prepare(format!(
                 "INSERT INTO order_items (order_id, item_id, quantity, unit_price_cents) \
                  SELECT {THIS_ORDER}, c.item_id, c.quantity, p.price_cents \
@@ -61,12 +62,14 @@ pub async fn place(mut req: Request, db: &D1Database) -> ApiResult<Response> {
             ))
             .bind(&[user.clone(), key.clone()])?,
             db.prepare("DELETE FROM cart_items WHERE user_id = ?1").bind(&[user.clone()])?,
-            // Remember the first delivery address for next time.
+            // Remember the first delivery address and phone for next time.
             db.prepare(
                 "UPDATE users SET address = ?2 \
                  WHERE id = ?1 AND ?2 IS NOT NULL AND TRIM(COALESCE(address, '')) = ''",
             )
-            .bind(&[user, address])?,
+            .bind(&[user.clone(), address])?,
+            db.prepare("UPDATE users SET phone = ?2 WHERE id = ?1 AND TRIM(COALESCE(phone, '')) = ''")
+                .bind(&[user, phone])?,
         ])
         .await;
 

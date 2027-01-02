@@ -7,6 +7,10 @@ pub const PASSWORD_MIN: usize = 10;
 pub const PASSWORD_MAX: usize = 128;
 pub const NAME_MAX: usize = 100;
 pub const ADDRESS_MAX: usize = 300;
+pub const PHONE_MAX: usize = 30;
+/// A first check by the browser; `phone` has the final word.
+pub const PHONE_PATTERN: &str = r" *\+?[0-9 .\(\)\-]{7,}";
+pub const PHONE_HELP: &str = "Digits, spaces, dashes and an optional + at the start. At least 7 digits.";
 
 /// Letters, digits, `.`, `_` and `-`. Existing seed usernames such as
 /// `corp-buyer` must stay valid.
@@ -50,6 +54,24 @@ pub fn person_name(value: &str) -> Result<(), &'static str> {
 pub fn address(value: &str) -> Result<(), &'static str> {
     if value.trim().chars().count() > ADDRESS_MAX {
         return Err("Address must be at most 300 characters");
+    }
+    Ok(())
+}
+
+/// Optional: blank counts as not given. Written the way people write phone
+/// numbers in any country; only the number of digits is checked (7 to 15, the
+/// longest international number).
+pub fn phone(value: &str) -> Result<(), &'static str> {
+    let value = value.trim();
+    if value.is_empty() {
+        return Ok(());
+    }
+    let digits = value.chars().filter(char::is_ascii_digit).count();
+    let allowed = value.chars().enumerate().all(|(i, c)| {
+        c.is_ascii_digit() || matches!(c, ' ' | '-' | '.' | '(' | ')') || (c == '+' && i == 0)
+    });
+    if !allowed || !(7..=15).contains(&digits) || value.len() > PHONE_MAX {
+        return Err("Enter a valid phone number, with 7 to 15 digits");
     }
     Ok(())
 }
@@ -110,6 +132,16 @@ mod tests {
         }
         for bad in ["1900-02-29", "2023-02-29", "1992-13-01", "1992-00-10", "1992-04-31", "1899-01-01", "30/09/1992", "1992-9-30", "1992-09-3é", "+992-09-30"] {
             assert!(birthday(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn phones() {
+        for ok in ["", "  ", "555 0101", "+54 9 11 1234-5678", "(011) 4321.5678", " +1 202 555 0143 "] {
+            assert!(phone(ok).is_ok(), "{ok:?}");
+        }
+        for bad in ["12345", "1234567890123456", "call me", "555-0101 ext 4", "55+5 0101", "555\n0101"] {
+            assert!(phone(bad).is_err(), "{bad:?}");
         }
     }
 

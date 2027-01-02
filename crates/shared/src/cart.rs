@@ -6,6 +6,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::order::OrderLine;
+
 pub const MAX_QUANTITY: i64 = 9_999;
 /// How long a cart must sit unchanged before the customer is reminded of it.
 pub const REMIND_AFTER_SECS: i64 = 30 * 60;
@@ -117,6 +119,40 @@ impl CartView {
     }
 }
 
+/// A product of a past order that cannot be bought again in full.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct Shortage {
+    pub name: String,
+    pub ordered: i64,
+    /// How many can be bought now. Zero if it is not available at all.
+    pub available: i64,
+}
+
+/// Answer of `POST /api/orders/:id/reorder`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct Reordered {
+    pub order_id: i64,
+    pub cart: CartView,
+    pub shortages: Vec<Shortage>,
+}
+
+/// Compares a past order with the cart that was filled from it.
+pub fn shortages(ordered: &[OrderLine], cart: &CartView) -> Vec<Shortage> {
+    ordered
+        .iter()
+        .map(|o| Shortage {
+            name: o.name.clone(),
+            ordered: o.quantity,
+            available: cart.lines.iter().find(|l| l.item_id == o.item_id).map_or(0, |l| match l.problem {
+                None => l.quantity,
+                Some(CartProblem::NotEnoughStock) => l.stock.min(l.quantity),
+                Some(_) => 0,
+            }),
+        })
+        .filter(|s| s.available < s.ordered)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -153,6 +189,19 @@ mod tests {
         let cart = CartView::new(vec![line(1, 10, 2, Some(1999)), line(2, 0, 3, Some(500)), line(3, 9, 1, None)], 0);
         assert_eq!((cart.units, cart.total_cents), (6, 3998));
         assert_eq!((cart.quantity_of(2), cart.quantity_of(9)), (3, 0));
+    }
+
+    #[test]
+    fn shortages_after_reordering() {
+        let ordered = |item_id, quantity| OrderLine { item_id, sku: String::new(), name: item_id.to_string(), quantity, unit_price_cents: 1 };
+        // 1 in full, 2 partly, 3 gone from the cart, 4 no price, 5 more than ordered.
+        let cart = CartView::new(
+            vec![line(1, 9, 5, Some(10)), line(2, 3, 3, Some(10)), line(4, 9, 5, None), line(5, 9, 7, Some(10))],
+            0,
+        );
+        let found = shortages(&[ordered(1, 5), ordered(2, 8), ordered(3, 1), ordered(4, 5), ordered(5, 2)], &cart);
+        let found: Vec<_> = found.iter().map(|s| (s.name.as_str(), s.ordered, s.available)).collect();
+        assert_eq!(found, [("2", 8, 3), ("3", 1, 0), ("4", 5, 0)]);
     }
 
     #[test]

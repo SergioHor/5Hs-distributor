@@ -129,6 +129,7 @@ flowchart LR
 | `POST /api/auth/login` | Guest | Sign in |
 | `POST /api/auth/logout` | Anyone | End the session |
 | `GET /api/auth/me` | Signed in | Current user and what they can do (never the role or tier) |
+| `PUT /api/auth/me` | Signed in | Change one's own phone and address |
 | `GET /api/admin/users` | Admin | List users |
 | `POST /api/admin/users` | Admin | Create a user with any role |
 | `PATCH /api/admin/users/:id` | Admin | Change role or enable/disable |
@@ -184,6 +185,7 @@ Customers only; administrators have no cart. Every request answers with the whol
 | `GET /api/orders` | The customer's own orders, newest first (up to 100) |
 | `GET /api/orders/:id` | One order with its products and status |
 | `POST /api/orders/:id/cancel` | Cancel an order |
+| `POST /api/orders/:id/reorder` | Put a past order's products back in the cart |
 
 - **All or nothing.** Placing an order records it, takes the products out of stock and empties the cart in one transaction. If anything fails, nothing changes.
 - **Customers buy exactly what they saw.** If a product, quantity, price or the stock changed since the cart was shown, the order is refused and the cart shows what is different.
@@ -192,10 +194,12 @@ Customers only; administrators have no cart. Every request answers with the whol
 - **Stock drops when the order is placed**, not when it is confirmed, so two customers can never buy the same units.
 - **Cancelling:** customers can cancel until packing starts (Pending Confirmation or Forthcoming). The products go back in stock in the same step, once. A cancelled order is final; it is marked by `cancelled_at` and keeps the status it had.
 - **Delivery address:** it starts from the one in the account and is copied into the order. If the account has none, the first one used is saved.
+- **Phone number:** optional in the account, required to buy. It works like the delivery address: copied into the order, where administrators see it, and saved if the account has none. Customers change both under their name in the header (`/account`).
+- **Order again** fills the cart from any past order, at today's prices and as far as the stock allows, and says what is missing. It never places an order. A product already in the cart keeps the larger quantity, so pressing it twice does not double anything.
 
 ### Managing orders
 
-Administrators work from **Customer orders** (`/admin/orders`). It lists open orders, longest waiting first, with a filter and a count for every state, and looks for new orders every minute. An order's page shows the customer, the address and the products, and moves the order along.
+Administrators work from **Customer orders** (`/admin/orders`). It lists open orders, longest waiting first, with a filter and a count for every state, and looks for new orders every minute. An order's page shows the customer, their phone number, the address and the products, and moves the order along.
 
 | Endpoint | Purpose |
 |----------|---------|
@@ -274,6 +278,7 @@ erDiagram
         text first_name
         text last_name
         text address
+        text phone
         text birthday
         text role "retail | hardware_store | corporate | admin"
     }
@@ -375,6 +380,7 @@ No Cloudflare account is needed for local development. See [`db/README.md`](db/R
 - [x] Authentication & role-based access control
   - [x] Sign-in and sign-up pages, and sign-out
   - [x] Role permissions, and an admin API to manage users
+  - [x] Phone number and address, which customers can change themselves
 - [x] Product catalog & search
   - [x] Search, category filter and prices per role
   - [x] Catalog and product pages, with photos
@@ -387,6 +393,7 @@ No Cloudflare account is needed for local development. See [`db/README.md`](db/R
   - [x] Order list and order page with its progress
   - [x] Pickup or delivery
   - [x] Customers can cancel, which returns the stock
+  - [x] Order again from a past order
 - [x] Order lifecycle
   - [x] Admin screen with all customers' orders, filtered by state
   - [x] Confirm orders, move them forward or back, and cancel them
@@ -395,7 +402,6 @@ No Cloudflare account is needed for local development. See [`db/README.md`](db/R
 
 - [ ] Import the real product list and photos
 - [ ] Online payment
-- [ ] Reorder from past orders
 - [ ] Corporate features: Excel bulk upload, repeat last order
 - [ ] Admin dashboard & low-stock alerts
 - [ ] Password reset

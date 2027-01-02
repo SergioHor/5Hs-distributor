@@ -10,6 +10,7 @@ mod handlers;
 mod images;
 mod orders;
 mod password;
+mod reorder;
 mod webcrypto;
 
 use error::{ApiErr, ApiResult};
@@ -54,6 +55,7 @@ async fn route(req: Request, env: Env) -> ApiResult<Response> {
         (Method::Post, ["api", "auth", "register"]) => handlers::register(req, &db, secure).await,
         (Method::Post, ["api", "auth", "logout"]) => handlers::logout(req, &db, secure).await,
         (Method::Get, ["api", "auth", "me"]) => handlers::me(req, &db).await,
+        (Method::Put, ["api", "auth", "me"]) => handlers::update_me(req, &db).await,
 
         (Method::Get, ["api", "catalog", "items"]) => catalog::list_items(req, &db, &url).await,
         (Method::Get, ["api", "catalog", "items", id]) => catalog::get_item(req, &db, id).await,
@@ -68,6 +70,7 @@ async fn route(req: Request, env: Env) -> ApiResult<Response> {
         (Method::Post, ["api", "orders"]) => orders::place(req, &db).await,
         (Method::Get, ["api", "orders"]) => orders::list(req, &db).await,
         (Method::Post, ["api", "orders", id, "cancel"]) => orders::cancel(req, &db, id).await,
+        (Method::Post, ["api", "orders", id, "reorder"]) => reorder::reorder(req, &db, id).await,
         (Method::Get, ["api", "orders", id]) => orders::get(req, &db, id).await,
 
         (Method::Get, ["api", "admin", "orders"]) => admin_orders::list(req, &db, &url).await,

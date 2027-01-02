@@ -196,6 +196,11 @@ fn Details(view: AdminOrderView, onchange: EventHandler<()>) -> Element {
                 h2 { "Customer" }
                 p { "{customer.first_name} {customer.last_name}" }
                 p { class: "hint", "{customer.username}, {customer.role.label()}" }
+                if let Some(phone) = summary.contact_phone.as_ref().or(customer.phone.as_ref()) {
+                    p { a { href: "tel:{dialable(phone)}", "{phone}" } }
+                } else {
+                    p { "No phone number" }
+                }
             }
             div {
                 h2 { {fulfilment_label(summary.fulfilment)} }
@@ -208,6 +213,11 @@ fn Details(view: AdminOrderView, onchange: EventHandler<()>) -> Element {
         }
         OrderLines { lines, total_cents: summary.total_cents }
     }
+}
+
+/// Only what a phone can dial: `+54 (11) 1234` becomes `+54111234`.
+fn dialable(phone: &str) -> String {
+    phone.chars().filter(|c| c.is_ascii_digit() || *c == '+').collect()
 }
 
 /// What the button that leaves this status says.
